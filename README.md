@@ -11,3 +11,9 @@ Install [uv](https://docs.astral.sh/uv/), then set up the environment with every
 ```bash
 uv sync --all-packages
 ```
+
+Run every check (lint, format, types, dependencies, import rules, licenses and tests) before sending a change. `--help` describes the options, including `--packages` for a quicker run on chosen packages.
+
+```bash
+bash scripts/check.sh
+```
