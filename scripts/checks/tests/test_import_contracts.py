@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+
 from checks.import_contracts import (
     ArchitectureError,
     check_architecture,
