@@ -1,0 +1,67 @@
+from __future__ import annotations
+
+import hashlib
+import re
+from pathlib import Path
+
+import pytest
+
+from atlas_schemas.config import ConfigError, load_detection_config, parse_detection_config
+
+REPOSITORY_CONFIG = Path(__file__).parents[4] / "config" / "detection.toml"
+
+VALID = b"""
+[source]
+allowed_instances = ["readsb-prod-0", "readsb-staging-0"]
+"""
+
+
+def test_repository_config_loads() -> None:
+    loaded = load_detection_config(REPOSITORY_CONFIG)
+    assert loaded.config.source.allowed_instances == ("readsb-prod-0", "readsb-staging-0")
+
+
+def test_sha256_covers_the_exact_bytes() -> None:
+    with_comment = VALID + b"# a comment changes the hash\n"
+    assert parse_detection_config(VALID, "a").sha256 == hashlib.sha256(VALID).hexdigest()
+    assert parse_detection_config(with_comment, "b").sha256 != hashlib.sha256(VALID).hexdigest()
+
+
+def test_mlat_only_instance_is_refused() -> None:
+    raw = VALID.replace(b'"readsb-staging-0"]', b'"readsb-staging-0", "readsb-mlatonly-0"]')
+    with pytest.raises(ConfigError, match="readsb-mlatonly-0 is MLAT-only"):
+        parse_detection_config(raw, "detection.toml")
+
+
+def test_every_instance_problem_is_named_with_the_field() -> None:
+    raw = b'[source]\nallowed_instances = ["readsb-prod-0", "readsb-prod-0", "prod"]\n'
+    with pytest.raises(ConfigError) as raised:
+        parse_detection_config(raw, "detection.toml")
+    message = str(raised.value)
+    assert message.startswith("detection.toml: source.allowed_instances: Value error, ")
+    assert "'prod' is not an instance name like readsb-prod-0" in message
+    assert "readsb-prod-0 is listed more than once" in message
+    assert "readsb-staging-0 must be allowed" in message
+    assert "got ['readsb-prod-0', 'readsb-prod-0', 'prod']" in message
+
+
+def test_unknown_key_is_refused() -> None:
+    with pytest.raises(
+        ConfigError, match=re.escape("source.max_gap_s: Extra inputs are not permitted")
+    ):
+        parse_detection_config(VALID + b"max_gap_s = 30\n", "detection.toml")
+
+
+def test_missing_section_is_refused() -> None:
+    with pytest.raises(ConfigError, match=re.escape("detection.toml: source: Field required")):
+        parse_detection_config(b"", "detection.toml")
+
+
+def test_invalid_toml_is_refused() -> None:
+    with pytest.raises(ConfigError, match=re.escape("detection.toml is not valid UTF-8 TOML")):
+        parse_detection_config(b"[source\n", "detection.toml")
+
+
+def test_unreadable_file_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="cannot read the detection config"):
+        load_detection_config(tmp_path / "absent.toml")

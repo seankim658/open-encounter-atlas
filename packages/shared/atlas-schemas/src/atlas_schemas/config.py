@@ -1,0 +1,94 @@
+"""Load the detection config, the one file every threshold, window and radius comes from.
+
+Every output records the SHA-256 of the config file's exact bytes, so any edit
+to the file, even to a comment, marks the outputs built after it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
+
+from atlas_schemas.errors import SchemaError, describe_validation_error
+
+INSTANCE_NAME = re.compile(r"^readsb-[a-z0-9]+-[0-9]+$")
+REQUIRED_INSTANCES = ("readsb-prod-0", "readsb-staging-0")
+
+
+class ConfigError(SchemaError):
+    """The detection config cannot be read or breaks a rule."""
+
+
+class SourceConfig(BaseModel):
+    """Which adsb.lol releases fetch may choose from."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    allowed_instances: tuple[str, ...]
+
+    @field_validator("allowed_instances")
+    @classmethod
+    def _check_instances(cls, instances: tuple[str, ...]) -> tuple[str, ...]:
+        problems = instance_problems(instances)
+        if problems:
+            raise ValueError("; ".join(problems))
+        return instances
+
+
+class DetectionConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    source: SourceConfig
+
+
+@dataclass(frozen=True)
+class LoadedConfig:
+    config: DetectionConfig
+    sha256: str
+
+
+def instance_problems(instances: tuple[str, ...]) -> list[str]:
+    """List every way the allowed instances break the source rules."""
+    problems = [
+        f"{name!r} is not an instance name like readsb-prod-0"
+        for name in instances
+        if not INSTANCE_NAME.match(name)
+    ]
+    problems += [
+        f"{name} is MLAT-only, and MLAT-only releases hold no advisory messages"
+        for name in instances
+        if "mlatonly" in name
+    ]
+    problems += [
+        f"{name} is listed more than once"
+        for name in sorted(set(instances))
+        if instances.count(name) > 1
+    ]
+    problems += [f"{name} must be allowed" for name in REQUIRED_INSTANCES if name not in instances]
+    return problems
+
+
+def parse_detection_config(raw: bytes, source: str) -> LoadedConfig:
+    """Validate config file bytes, naming SOURCE in any error."""
+    try:
+        data = tomllib.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        raise ConfigError(f"{source} is not valid UTF-8 TOML: {error}") from error
+    try:
+        config = DetectionConfig.model_validate(data)
+    except ValidationError as error:
+        raise ConfigError(describe_validation_error(source, error)) from error
+    return LoadedConfig(config=config, sha256=hashlib.sha256(raw).hexdigest())
+
+
+def load_detection_config(path: Path) -> LoadedConfig:
+    try:
+        raw = path.read_bytes()
+    except OSError as error:
+        raise ConfigError(f"cannot read the detection config {path}: {error.strerror}") from error
+    return parse_detection_config(raw, source=str(path))

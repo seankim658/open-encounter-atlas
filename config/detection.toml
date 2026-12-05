@@ -1,0 +1,9 @@
+# Every threshold, window and radius the pipeline uses. Each output records the
+# SHA-256 of this file's bytes, so any edit here, comments included, marks the
+# outputs built after it.
+
+[source]
+# Instances whose daily releases fetch may choose from. Fetch takes the largest
+# release among them for each date. MLAT-only instances are never allowed, since
+# their releases hold no advisory messages.
+allowed_instances = ["readsb-prod-0", "readsb-staging-0"]

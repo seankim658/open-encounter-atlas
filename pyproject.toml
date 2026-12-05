@@ -65,6 +65,7 @@ strict = true
 files = ["packages", "scripts"]
 mypy_path = ["scripts"]
 explicit_package_bases = true
+plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 testpaths = ["packages", "scripts"]
