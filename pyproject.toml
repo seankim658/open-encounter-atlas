@@ -1,0 +1,66 @@
+[project]
+name = "open-encounter-atlas"
+version = "0.1.0"
+description = "Workspace root for the Open Encounter Atlas pipeline"
+requires-python = ">=3.12"
+
+[dependency-groups]
+dev = [
+    "deptry>=0.23",
+    "import-linter>=2.3",
+    "mypy>=1.17",
+    "pytest>=8.4",
+    "pytest-xdist>=3.8",
+    "ruff>=0.12",
+]
+
+[tool.uv]
+required-version = ">=0.11"
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*/*"]
+
+# Packages sit in packages/<layer>/<name>. Layers are listed lowest first. A
+# package may depend on packages in its own layer or below. Peers in an
+# acyclic layer may depend on each other without a cycle. Peers in an
+# independent layer never depend on each other.
+[tool.atlas.architecture]
+layers = [
+    { name = "shared", peers = "acyclic" },
+    { name = "stages", peers = "independent" },
+]
+
+# Runtime dependencies must carry one of these SPDX licenses. A package whose
+# metadata gives no SPDX expression needs a reviewed entry naming the exact
+# version that was read, so an upgrade forces another review.
+[tool.atlas.licenses]
+allowed = ["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT", "PSF-2.0"]
+allowed-exceptions = []
+
+[tool.atlas.licenses.reviewed]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "A", "C4", "S",
+    "SIM", "PT", "PTH", "T20", "ERA", "RUF",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest reports through assert, and tests run tools by absolute path.
+"**/tests/**" = ["S101", "S603"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["packages"]
+
+[tool.pytest.ini_options]
+testpaths = ["packages"]
+addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config", "-ra"]
+xfail_strict = true
+filterwarnings = ["error"]

@@ -1,0 +1,13 @@
+[project]
+name = "atlas-runtime"
+version = "0.1.0"
+description = "Process controls every pipeline stage runs under"
+requires-python = ">=3.12"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.atlas]
+layer = "shared"
