@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Set up a disposable Linux sandbox to build and test this repository.
 #
-# Install the uv version the root pyproject requires, a Python matching
-# .python-version, and every workspace package from uv.lock without changing it.
+# Install the uv version the root pyproject requires, uv's own build of the
+# Python .python-version names, and every workspace package from uv.lock
+# without changing it.
 # With --check, run scripts/check.sh afterwards with every argument after
 # --check. It replaces system files, so run it only as root in a throwaway
 # sandbox, never on a workstation. Running it again is safe.
@@ -42,21 +43,19 @@ with open("pyproject.toml", "rb") as file:
     echo "uv: $(uv --version), meeting required-version $required"
 }
 
-# Use an installed Python that matches .python-version, and download one only
-# when none is installed.
+# Use uv's own build of Python, as CI and developer machines do, rather than
+# the system's, whose older patch release can behave differently.
 install_python() {
     local wanted
     wanted="$(<.python-version)"
-    if ! uv python find "$wanted" >/dev/null 2>&1; then
-        uv python install "$wanted" ||
-            fail "no Python $wanted is installed and uv could not download one"
-    fi
-    echo "python: $(uv python find "$wanted"), matching .python-version $wanted"
+    uv python install --quiet "$wanted" ||
+        fail "uv could not install its build of Python $wanted"
+    echo "python: $("$(uv python find --managed-python "$wanted")" --version), matching .python-version $wanted"
 }
 
 install_dependencies() {
     [[ -f uv.lock ]] || fail "uv.lock is missing, so there is no locked set of dependencies to install"
-    uv sync --locked --all-packages --quiet
+    uv sync --locked --all-packages --managed-python --quiet
     echo "dependencies: every workspace package synced from uv.lock"
 }
 
