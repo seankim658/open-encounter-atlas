@@ -11,6 +11,7 @@ import pytest
 from moto import mock_aws
 
 from atlas_storage.local import LocalStore
+from atlas_storage.routing import SplitStore
 from atlas_storage.s3 import S3Store
 from atlas_storage.store import InvalidKeyError, ObjectNotFoundError, ObjectStore
 
@@ -29,12 +30,15 @@ BAD_KEYS = [
 ]
 
 
-@pytest.fixture(params=["local", "s3"])
+@pytest.fixture(params=["local", "s3", "split"])
 def store(
     request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[ObjectStore]:
     if request.param == "local":
         yield LocalStore(tmp_path / "store")
+        return
+    if request.param == "split":
+        yield SplitStore(LocalStore(tmp_path / "private"), LocalStore(tmp_path / "public"))
         return
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
