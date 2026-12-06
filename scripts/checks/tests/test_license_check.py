@@ -37,13 +37,13 @@ def test_exception_needs_its_own_allow_list() -> None:
 
 
 def test_reviewed_entry_covers_package_without_expression() -> None:
-    count, problems = check(["modern==2.0", "legacy==1.0"], POLICY, lookup)
-    assert (count, problems) == (2, [])
+    report = check(["modern==2.0", "legacy==1.0"], POLICY, lookup)
+    assert (report.checked, report.problems) == (2, [])
 
 
 def test_upgraded_package_needs_a_new_review() -> None:
     upgraded = {**INSTALLED, "legacy": Installed("1.1", None)}
-    _, problems = check(["legacy==1.1"], POLICY, upgraded.get)
+    problems = check(["legacy==1.1"], POLICY, upgraded.get).problems
     assert problems == [
         "legacy==1.1 gives no SPDX License-Expression, add a reviewed entry for it "
         "under [tool.atlas.licenses.reviewed]",
@@ -52,12 +52,12 @@ def test_upgraded_package_needs_a_new_review() -> None:
 
 
 def test_disallowed_license_names_the_pin() -> None:
-    _, problems = check(["copyleft==3.0", "legacy==1.0"], POLICY, lookup)
+    problems = check(["copyleft==3.0", "legacy==1.0"], POLICY, lookup).problems
     assert problems == ["copyleft==3.0 (MIT OR GPL-3.0-only): license GPL-3.0-only is not allowed"]
 
 
 def test_version_mismatch_and_missing_package_fail() -> None:
-    _, problems = check(["modern==1.9", "absent==1.0", "legacy==1.0"], POLICY, lookup)
+    problems = check(["modern==1.9", "absent==1.0", "legacy==1.0"], POLICY, lookup).problems
     assert problems == [
         "modern==1.9 is pinned but 2.0 is installed",
         "absent==1.0 is not installed, so its license cannot be read",
@@ -65,12 +65,23 @@ def test_version_mismatch_and_missing_package_fail() -> None:
 
 
 def test_unpinned_input_line_is_refused() -> None:
-    _, problems = check(["modern>=2.0", "legacy==1.0"], POLICY, lookup)
+    problems = check(["modern>=2.0", "legacy==1.0"], POLICY, lookup).problems
     assert problems == ["input line 'modern>=2.0' is not a pinned requirement name==version"]
 
 
 def test_names_and_markers_are_normalized() -> None:
-    count, problems = check(
-        ["# comment", "", "Legacy==1.0 ; python_version >= '3.12'"], POLICY, lookup
-    )
-    assert (count, problems) == (1, [])
+    report = check(["# comment", "", "Legacy==1.0 ; python_version >= '3.12'"], POLICY, lookup)
+    assert (report.checked, report.skipped, report.problems) == (1, [], [])
+
+
+def test_missing_package_for_another_platform_is_skipped() -> None:
+    lines = ["modern==2.0", "browser-only==1.0 ; sys_platform == 'emscripten'", "legacy==1.0"]
+    report = check(lines, POLICY, lookup)
+    assert (report.checked, report.skipped, report.problems) == (2, ["browser-only==1.0"], [])
+
+
+def test_installed_package_with_a_marker_is_still_checked() -> None:
+    report = check(["copyleft==3.0 ; python_version < '3.13'", "legacy==1.0"], POLICY, lookup)
+    assert report.problems == [
+        "copyleft==3.0 (MIT OR GPL-3.0-only): license GPL-3.0-only is not allowed"
+    ]

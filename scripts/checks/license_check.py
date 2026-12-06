@@ -6,6 +6,11 @@ field of its installed metadata. A package without that field needs a reviewed
 entry in [tool.atlas.licenses.reviewed], keyed by its exact pin, so an upgrade
 forces another review. A reviewed entry that matches no pin is refused too.
 
+A pin limited by an environment marker, such as sys_platform == 'emscripten',
+is skipped when it is not installed. The environment is synced from the lock
+first, so every pin whose marker holds on this platform is installed, and one
+that is missing only ships on platforms the project does not run on.
+
 Usage: uv export ... | python scripts/checks/license_check.py
 """
 
@@ -19,7 +24,7 @@ from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 
-PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;]+)")
+PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;]+)\s*(;.*)?$")
 EXPRESSION_TOKEN = re.compile(r"\(|\)|[^\s()]+")
 OPERATORS = {"AND", "OR"}
 
@@ -28,6 +33,7 @@ OPERATORS = {"AND", "OR"}
 class Pin:
     name: str
     version: str
+    has_marker: bool = False
 
     @property
     def key(self) -> str:
@@ -65,7 +71,7 @@ def parse_pins(lines: Iterable[str]) -> tuple[list[Pin], list[str]]:
         if match is None:
             problems.append(f"input line {text!r} is not a pinned requirement name==version")
             continue
-        pins.append(Pin(normalize(match.group(1)), match.group(2)))
+        pins.append(Pin(normalize(match.group(1)), match.group(2), match.group(3) is not None))
     return pins, problems
 
 
@@ -129,12 +135,25 @@ def stale_reviews(pins: list[Pin], policy: Policy) -> list[str]:
     ]
 
 
-def check(lines: Iterable[str], policy: Policy, lookup: Lookup) -> tuple[int, list[str]]:
+@dataclass(frozen=True)
+class Report:
+    checked: int
+    skipped: list[str]
+    problems: list[str]
+
+
+def check(lines: Iterable[str], policy: Policy, lookup: Lookup) -> Report:
     pins, problems = parse_pins(lines)
+    checked = 0
+    skipped: list[str] = []
     for pin in pins:
+        if pin.has_marker and lookup(pin.name) is None:
+            skipped.append(pin.key)
+            continue
+        checked += 1
         problems += pin_problems(pin, policy, lookup)
     problems += stale_reviews(pins, policy)
-    return len(pins), problems
+    return Report(checked, skipped, problems)
 
 
 def installed_metadata(name: str) -> Installed | None:
@@ -147,11 +166,13 @@ def installed_metadata(name: str) -> Installed | None:
 
 def main() -> int:
     policy = load_policy(Path("pyproject.toml"))
-    count, problems = check(sys.stdin, policy, installed_metadata)
-    if problems:
-        print("\n".join(problems), file=sys.stderr)
+    report = check(sys.stdin, policy, installed_metadata)
+    if report.problems:
+        print("\n".join(report.problems), file=sys.stderr)
         return 1
-    print(f"{count} runtime dependencies carry allowed licenses")
+    print(f"{report.checked} runtime dependencies carry allowed licenses")
+    if report.skipped:
+        print(f"Skipped as not used on this platform: {', '.join(report.skipped)}")
     return 0
 
 
