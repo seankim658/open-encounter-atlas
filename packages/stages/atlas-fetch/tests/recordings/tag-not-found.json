@@ -1,0 +1,16 @@
+{
+  "status": 404,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-limit": "60",
+    "x-ratelimit-remaining": "53",
+    "x-ratelimit-used": "7",
+    "x-ratelimit-resource": "core",
+    "x-ratelimit-reset": "1796595879"
+  },
+  "body": {
+    "message": "Not Found",
+    "documentation_url": "https://docs.github.com/rest/releases/releases#get-a-release-by-tag-name",
+    "status": "404"
+  }
+}
