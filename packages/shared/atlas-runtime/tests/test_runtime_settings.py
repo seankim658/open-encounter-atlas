@@ -16,6 +16,19 @@ def test_empty_environment_takes_no_lock_and_sends_no_pings() -> None:
     assert settings.scratch_root == Path(tempfile.gettempdir()) / "atlas-scratch"
 
 
+def test_config_file_defaults_to_the_repository_config_under_the_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    settings = runtime_settings("fetch", {"ATLAS_CONFIG_FILE": ""})
+    assert settings.config_file == tmp_path / "config" / "detection.toml"
+
+
+def test_config_file_is_read_from_the_environment(tmp_path: Path) -> None:
+    settings = runtime_settings("fetch", {"ATLAS_CONFIG_FILE": f"{tmp_path}/tuned.toml"})
+    assert settings.config_file == tmp_path / "tuned.toml"
+
+
 def test_empty_values_mean_unset() -> None:
     settings = runtime_settings(
         "fetch",

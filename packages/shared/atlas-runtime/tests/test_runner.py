@@ -28,7 +28,10 @@ class Recorder:
 class Harness:
     def __init__(self, root: Path) -> None:
         self.settings = RuntimeSettings(
-            lock_file=root / "batch.lock", scratch_root=root / "scratch", healthcheck_url=URL
+            lock_file=root / "batch.lock",
+            scratch_root=root / "scratch",
+            healthcheck_url=URL,
+            config_file=root / "detection.toml",
         )
         self.recorder = Recorder()
         self.priority_lowered = 0
