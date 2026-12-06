@@ -1,0 +1,43 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-limit": "60",
+    "x-ratelimit-remaining": "54",
+    "x-ratelimit-used": "6",
+    "x-ratelimit-resource": "core",
+    "x-ratelimit-reset": "1796595879"
+  },
+  "body": {
+    "tag_name": "v2025.12.20-planes-readsb-prod-0",
+    "name": "v2025.12.20-planes-readsb-prod-0",
+    "draft": false,
+    "prerelease": false,
+    "immutable": false,
+    "created_at": "2025-12-20T05:39:30Z",
+    "published_at": "2025-12-21T03:26:45Z",
+    "html_url": "https://github.com/adsblol/globe_history_2025/releases/tag/v2025.12.20-planes-readsb-prod-0",
+    "assets": [
+      {
+        "name": "v2025.12.20-planes-readsb-prod-0.tar.aa",
+        "size": 2000000000,
+        "state": "uploaded",
+        "digest": "sha256:34ef2dcdcb769e077e125c13bb49ff1e3a978db620d0952ac60d0122e804d48a",
+        "content_type": "application/octet-stream",
+        "created_at": "2025-12-21T03:26:46Z",
+        "updated_at": "2025-12-21T03:28:02Z",
+        "browser_download_url": "https://github.com/adsblol/globe_history_2025/releases/download/v2025.12.20-planes-readsb-prod-0/v2025.12.20-planes-readsb-prod-0.tar.aa"
+      },
+      {
+        "name": "v2025.12.20-planes-readsb-prod-0.tar.ab",
+        "size": 1217297920,
+        "state": "uploaded",
+        "digest": "sha256:4c945e44af4eacb8536debacbd5fa6aebdd53c5f32dc15cf30a714fd86e12d14",
+        "content_type": "application/octet-stream",
+        "created_at": "2025-12-21T03:28:02Z",
+        "updated_at": "2025-12-21T03:28:57Z",
+        "browser_download_url": "https://github.com/adsblol/globe_history_2025/releases/download/v2025.12.20-planes-readsb-prod-0/v2025.12.20-planes-readsb-prod-0.tar.ab"
+      }
+    ]
+  }
+}

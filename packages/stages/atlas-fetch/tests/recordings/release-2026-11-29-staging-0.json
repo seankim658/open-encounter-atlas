@@ -1,0 +1,43 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-limit": "60",
+    "x-ratelimit-remaining": "58",
+    "x-ratelimit-used": "2",
+    "x-ratelimit-resource": "core",
+    "x-ratelimit-reset": "1796595879"
+  },
+  "body": {
+    "tag_name": "v2026.11.29-planes-readsb-staging-0",
+    "name": "v2026.11.29-planes-readsb-staging-0",
+    "draft": false,
+    "prerelease": false,
+    "immutable": false,
+    "created_at": "2026-11-29T14:24:34Z",
+    "published_at": "2026-11-30T05:08:53Z",
+    "html_url": "https://github.com/adsblol/globe_history_2026/releases/tag/v2026.11.29-planes-readsb-staging-0",
+    "assets": [
+      {
+        "name": "v2026.11.29-planes-readsb-staging-0.tar.aa",
+        "size": 2000000000,
+        "state": "uploaded",
+        "digest": "sha256:e7919c7da5d9676e0c810ece2fbed36c5fa7e485a9825d8a8a537f313362fa14",
+        "content_type": "application/octet-stream",
+        "created_at": "2026-11-30T05:08:54Z",
+        "updated_at": "2026-11-30T05:10:30Z",
+        "browser_download_url": "https://github.com/adsblol/globe_history_2026/releases/download/v2026.11.29-planes-readsb-staging-0/v2026.11.29-planes-readsb-staging-0.tar.aa"
+      },
+      {
+        "name": "v2026.11.29-planes-readsb-staging-0.tar.ab",
+        "size": 1044315648,
+        "state": "uploaded",
+        "digest": "sha256:bcb77c3c550c3f1fcf3d894a06c957d901b40d4dfc8aac38926255f086ccfeb7",
+        "content_type": "application/octet-stream",
+        "created_at": "2026-11-30T05:10:31Z",
+        "updated_at": "2026-11-30T05:11:14Z",
+        "browser_download_url": "https://github.com/adsblol/globe_history_2026/releases/download/v2026.11.29-planes-readsb-staging-0/v2026.11.29-planes-readsb-staging-0.tar.ab"
+      }
+    ]
+  }
+}
