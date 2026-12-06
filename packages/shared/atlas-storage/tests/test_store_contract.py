@@ -6,9 +6,12 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
+import boto3
 import pytest
+from moto import mock_aws
 
 from atlas_storage.local import LocalStore
+from atlas_storage.s3 import S3Store
 from atlas_storage.store import InvalidKeyError, ObjectNotFoundError, ObjectStore
 
 BAD_KEYS = [
@@ -26,10 +29,19 @@ BAD_KEYS = [
 ]
 
 
-@pytest.fixture(params=["local"])
-def store(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[ObjectStore]:
+@pytest.fixture(params=["local", "s3"])
+def store(
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[ObjectStore]:
     if request.param == "local":
         yield LocalStore(tmp_path / "store")
+        return
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    with mock_aws():
+        client = boto3.client("s3", region_name="us-east-1")
+        client.create_bucket(Bucket="atlas-test")
+        yield S3Store(client, "atlas-test")
 
 
 def test_put_then_get_returns_the_bytes(store: ObjectStore) -> None:
