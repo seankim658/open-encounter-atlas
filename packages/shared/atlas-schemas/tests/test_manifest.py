@@ -26,6 +26,7 @@ def ok_document() -> dict[str, Any]:
         "allowed_instances": ["readsb-prod-0", "readsb-staging-0"],
         "config_sha256": "0" * 64,
         "pipeline_version": "0.1.0",
+        "repository": "adsblol/globe_history_2026",
         "release_tag": "v2026.11.29-planes-readsb-prod-0",
         "instance": "readsb-prod-0",
         "assets": [
@@ -64,6 +65,7 @@ def test_ok_manifest_round_trips_through_json() -> None:
 def test_missing_manifest_names_no_release() -> None:
     document = ok_document() | {
         "status": "missing",
+        "repository": None,
         "release_tag": None,
         "instance": None,
         "assets": [],
@@ -72,12 +74,40 @@ def test_missing_manifest_names_no_release() -> None:
     assert "a missing manifest names no release" in refused(
         document | {"assets": ok_document()["assets"]}
     )
+    assert "a missing manifest names no release" in refused(
+        document | {"repository": "adsblol/globe_history_2026"}
+    )
 
 
 def test_failed_manifest_needs_a_reason_and_may_name_its_release() -> None:
     document = ok_document() | {"status": "failed", "error": "asset state is starter"}
     assert parse(document).error == "asset state is starter"
     assert "a failed manifest says why in error" in refused(document | {"error": None})
+
+
+def test_failed_manifest_without_a_chosen_release_names_none() -> None:
+    document = ok_document() | {
+        "status": "failed",
+        "repository": None,
+        "release_tag": None,
+        "instance": None,
+        "assets": [],
+        "error": "GitHub answered 500",
+    }
+    assert parse(document).release_tag is None
+
+
+def test_failed_manifest_names_its_repository_and_tag_together() -> None:
+    document = ok_document() | {"status": "failed", "error": "mixed assets"}
+    expected = "a failed manifest names its repository and release_tag together"
+    assert expected in refused(document | {"repository": None})
+    assert expected in refused(document | {"release_tag": None})
+
+
+def test_ok_manifest_without_a_repository_is_refused() -> None:
+    assert "an ok manifest names its repository, release_tag and instance" in refused(
+        ok_document() | {"repository": None}
+    )
 
 
 def test_ok_manifest_breaking_every_rule_lists_every_problem() -> None:
@@ -89,7 +119,7 @@ def test_ok_manifest_breaking_every_rule_lists_every_problem() -> None:
     }
     message = refused(document)
     for problem in [
-        "an ok manifest names its release_tag and instance",
+        "an ok manifest names its repository, release_tag and instance",
         "an ok manifest lists at least one asset",
         "instance readsb-mlatonly-0 is not in allowed_instances",
         "an ok manifest has no error",
@@ -112,6 +142,7 @@ def test_asset_without_digest_is_allowed() -> None:
     [
         ({"fetched_at": "2026-11-30T04:00:00"}, "fetched_at: Input should have timezone info"),
         ({"config_sha256": "ABC"}, "config_sha256: String should match pattern"),
+        ({"repository": "globe_history_2026"}, "repository: String should match pattern"),
         ({"schema_version": 2}, "schema_version: Input should be 1"),
         ({"status": "partial"}, "status: Input should be 'ok', 'missing' or 'failed'"),
         ({"surprise": True}, "surprise: Extra inputs are not permitted"),

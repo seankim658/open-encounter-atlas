@@ -23,6 +23,7 @@ from pydantic import (
 from atlas_schemas.errors import SchemaError, describe_validation_error
 
 Sha256Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+RepositoryName = Annotated[str, Field(pattern=r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")]
 
 
 class ManifestError(SchemaError):
@@ -48,9 +49,12 @@ class ReleaseAsset(BaseModel):
 class SourceManifest(BaseModel):
     """What fetch found for one UTC date.
 
-    An ok manifest names the chosen release and its assets. A missing one
-    names none, since no allowed instance published a release. A failed one
-    says why in error, and names the release when fetch had chosen one.
+    An ok manifest names the chosen release, the repository that holds it
+    and its assets. A missing one names none, since no allowed instance
+    published a usable release. A failed one says why in error, and names
+    the release when fetch had chosen one. The same tag can sit in two
+    repositories with different bytes, so a release is named by its
+    repository and tag together.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -62,6 +66,7 @@ class SourceManifest(BaseModel):
     allowed_instances: tuple[str, ...] = Field(min_length=1)
     config_sha256: Sha256Hex
     pipeline_version: str = Field(min_length=1)
+    repository: RepositoryName | None = None
     release_tag: str | None = None
     instance: str | None = None
     assets: tuple[ReleaseAsset, ...] = ()
@@ -83,17 +88,25 @@ def status_problems(manifest: SourceManifest) -> list[str]:
     if manifest.status is SourceStatus.OK:
         return ok_problems(manifest)
     if manifest.status is SourceStatus.MISSING:
-        named = manifest.release_tag, manifest.instance, manifest.error
+        named = manifest.repository, manifest.release_tag, manifest.instance, manifest.error
         if any(value is not None for value in named) or manifest.assets:
             return ["a missing manifest names no release, assets or error"]
         return []
-    return [] if manifest.error else ["a failed manifest says why in error"]
+    return failed_problems(manifest)
+
+
+def failed_problems(manifest: SourceManifest) -> list[str]:
+    problems = [] if manifest.error else ["a failed manifest says why in error"]
+    if (manifest.repository is None) != (manifest.release_tag is None):
+        problems.append("a failed manifest names its repository and release_tag together")
+    return problems
 
 
 def ok_problems(manifest: SourceManifest) -> list[str]:
     problems = []
-    if manifest.release_tag is None or manifest.instance is None:
-        problems.append("an ok manifest names its release_tag and instance")
+    named = manifest.repository, manifest.release_tag, manifest.instance
+    if any(value is None for value in named):
+        problems.append("an ok manifest names its repository, release_tag and instance")
     if not manifest.assets:
         problems.append("an ok manifest lists at least one asset")
     if manifest.instance is not None and manifest.instance not in manifest.allowed_instances:
