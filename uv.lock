@@ -115,11 +115,15 @@ name = "atlas-storage"
 version = "0.1.0"
 source = { editable = "packages/shared/atlas-storage" }
 dependencies = [
+    { name = "boto3" },
     { name = "botocore" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "botocore", specifier = ">=1.38" }]
+requires-dist = [
+    { name = "boto3", specifier = ">=1.38" },
+    { name = "botocore", specifier = ">=1.38" },
+]
 
 [[package]]
 name = "boto3"
