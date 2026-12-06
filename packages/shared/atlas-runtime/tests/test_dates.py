@@ -9,9 +9,17 @@ from atlas_runtime.dates import add_date_arguments, dates_from
 
 
 def parse(*arguments: str) -> list[dt.date]:
-    parser = argparse.ArgumentParser(prog="atlas-test", exit_on_error=False)
+    parser = argparse.ArgumentParser(prog="atlas-test")
     add_date_arguments(parser)
     return dates_from(parser.parse_args(list(arguments)))
+
+
+def usage_error(capsys: pytest.CaptureFixture[str], *arguments: str) -> str:
+    """Return the error argparse prints, after checking it exits with status 2."""
+    with pytest.raises(SystemExit) as raised:
+        parse(*arguments)
+    assert raised.value.code == 2
+    return capsys.readouterr().err
 
 
 def test_single_date() -> None:
@@ -49,13 +57,11 @@ def test_dates_and_ranges_merge_once_each_in_order() -> None:
         ("yesterday", "a date must be written YYYY-MM-DD, got 'yesterday'"),
     ],
 )
-def test_bad_date_is_refused_with_its_text(argument: str, expected: str) -> None:
-    with pytest.raises(argparse.ArgumentError, match=expected.replace(".", r"\.")):
-        parse(argument)
+def test_bad_date_is_refused_with_its_text(
+    capsys: pytest.CaptureFixture[str], argument: str, expected: str
+) -> None:
+    assert expected in usage_error(capsys, argument)
 
 
 def test_at_least_one_date_is_required(capsys: pytest.CaptureFixture[str]) -> None:
-    with pytest.raises(SystemExit) as raised:
-        parse()
-    assert raised.value.code == 2
-    assert "the following arguments are required: DATE" in capsys.readouterr().err
+    assert "the following arguments are required: DATE" in usage_error(capsys)
