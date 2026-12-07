@@ -107,14 +107,18 @@ name = "atlas-fetch"
 version = "0.1.0"
 source = { editable = "packages/stages/atlas-fetch" }
 dependencies = [
+    { name = "atlas-runtime" },
     { name = "atlas-schemas" },
+    { name = "atlas-storage" },
     { name = "httpx2" },
     { name = "pydantic" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "atlas-runtime", editable = "packages/shared/atlas-runtime" },
     { name = "atlas-schemas", editable = "packages/shared/atlas-schemas" },
+    { name = "atlas-storage", editable = "packages/shared/atlas-storage" },
     { name = "httpx2", specifier = ">=2.18" },
     { name = "pydantic", specifier = ">=2.11" },
 ]

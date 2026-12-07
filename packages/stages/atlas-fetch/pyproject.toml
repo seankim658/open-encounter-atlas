@@ -3,14 +3,25 @@ name = "atlas-fetch"
 version = "0.1.0"
 description = "Find each date's adsb.lol release and record it in the source manifest"
 requires-python = ">=3.12"
-dependencies = ["atlas-schemas", "httpx2>=2.18", "pydantic>=2.11"]
+dependencies = [
+    "atlas-runtime",
+    "atlas-schemas",
+    "atlas-storage",
+    "httpx2>=2.18",
+    "pydantic>=2.11",
+]
+
+[project.scripts]
+atlas-fetch = "atlas_fetch.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11,<0.12"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
+atlas-runtime = { workspace = true }
 atlas-schemas = { workspace = true }
+atlas-storage = { workspace = true }
 
 [tool.atlas]
 layer = "stages"
