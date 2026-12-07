@@ -30,10 +30,11 @@ def parse_date_argument(text: str) -> list[dt.date]:
     return [start + dt.timedelta(days=offset) for offset in range((end - start).days + 1)]
 
 
-def add_date_arguments(parser: argparse.ArgumentParser) -> None:
+def add_date_arguments(parser: argparse.ArgumentParser, *, required: bool = True) -> None:
+    """Add the DATE arguments. A stage that can choose its own dates passes required=False."""
     parser.add_argument(
         "dates",
-        nargs="+",
+        nargs="+" if required else "*",
         type=parse_date_argument,
         metavar="DATE",
         help="a UTC date as YYYY-MM-DD, or an inclusive range as START..END",

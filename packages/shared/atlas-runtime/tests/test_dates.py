@@ -22,6 +22,13 @@ def usage_error(capsys: pytest.CaptureFixture[str], *arguments: str) -> str:
     return capsys.readouterr().err
 
 
+def test_optional_dates_may_be_left_out() -> None:
+    parser = argparse.ArgumentParser(prog="atlas-test")
+    add_date_arguments(parser, required=False)
+    assert dates_from(parser.parse_args([])) == []
+    assert dates_from(parser.parse_args(["2026-11-29"])) == [dt.date(2026, 11, 29)]
+
+
 def test_single_date() -> None:
     assert parse("2026-11-29") == [dt.date(2026, 11, 29)]
 
