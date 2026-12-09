@@ -17,3 +17,15 @@ Run every check (lint, format, types, dependencies, import rules, licenses and t
 ```bash
 bash scripts/check.sh
 ```
+
+## Running fetch
+
+`atlas-fetch` records which adsb.lol release serves each date, in `sources/{date}.json` in private storage. Settings come from the environment. `.env.example` lists them, and its defaults keep everything in `data/` on your machine.
+
+```bash
+cp .env.example .env
+uv run --env-file .env atlas-fetch 2026-11-29 2026-12-01..2026-12-05
+uv run --env-file .env atlas-fetch --nightly
+```
+
+`--nightly` takes the 7 dates before today in UTC, and any of the 30 before that still missing or failed. A stored manifest only changes when the release upstream calls for it, and `--force` writes a new one anyway. `deploy/README.md` describes the nightly run on a server.
