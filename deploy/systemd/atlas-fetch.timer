@@ -1,0 +1,13 @@
+[Unit]
+Description=Run Open Encounter Atlas fetch every night
+
+[Timer]
+# adsb.lol's prod-0 release usually finishes about 3.5 hours after the UTC day
+# ends. 05:37 also stays clear of the system jobs many hosts run around 06:00.
+OnCalendar=*-*-* 05:37:00 UTC
+# Spread the start, so a catch-up at boot does not begin beside every other timer.
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

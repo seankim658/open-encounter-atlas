@@ -18,3 +18,6 @@ dist/
 # Local pipeline data and scratch space
 data/
 scratch/
+
+# uv-managed Python for a deployed checkout
+.python/

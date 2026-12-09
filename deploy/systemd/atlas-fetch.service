@@ -1,0 +1,38 @@
+[Unit]
+Description=Open Encounter Atlas fetch, recording which adsb.lol release serves each date
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=atlas
+Group=atlas
+WorkingDirectory=/opt/open-encounter-atlas
+# fetch.env holds this stage's settings. install.env, written by install.sh,
+# is read last, so the commit, scratch folder and lock it names always win.
+EnvironmentFile=/etc/open-encounter-atlas/fetch.env
+EnvironmentFile=/etc/open-encounter-atlas/install.env
+ExecStart=/opt/open-encounter-atlas/.venv/bin/atlas-fetch --nightly
+# The folders install.env names, kept by systemd for the atlas user. The
+# batch lock lives in the state folder and scratch files in the cache folder.
+StateDirectory=open-encounter-atlas
+StateDirectoryMode=0700
+CacheDirectory=open-encounter-atlas
+CacheDirectoryMode=0700
+
+# Yield to everything else on the host, and be the first process ended when
+# memory runs out.
+Nice=19
+CPUSchedulingPolicy=batch
+IOSchedulingClass=idle
+MemoryMax=256M
+OOMScoreAdjust=1000
+
+# A run waits while another of this project's stages holds the lock, but not forever.
+TimeoutStartSec=6h
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
