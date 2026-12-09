@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import fcntl
+import os
 import threading
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from atlas_runtime.lock import batch_lock
 
 
 def lock_is_free(path: Path) -> bool:
-    with path.open("a") as handle:
+    with path.open("rb") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -52,6 +53,22 @@ def test_second_holder_waits_for_the_first(tmp_path: Path) -> None:
     assert entered.wait(timeout=5)
     waiter.join(timeout=5)
     assert order == ["first done", "second"]
+
+
+def test_missing_lock_file_is_created(tmp_path: Path) -> None:
+    path = tmp_path / "batch.lock"
+    with batch_lock(path):
+        assert path.exists()
+        assert not lock_is_free(path)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write any file, so this proves nothing")
+def test_lock_file_the_job_cannot_write_still_locks(tmp_path: Path) -> None:
+    path = tmp_path / "batch.lock"
+    path.touch()
+    path.chmod(0o444)
+    with batch_lock(path):
+        assert not lock_is_free(path)
 
 
 def test_no_path_takes_no_lock(tmp_path: Path) -> None:
