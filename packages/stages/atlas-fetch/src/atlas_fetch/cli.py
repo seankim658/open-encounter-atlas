@@ -98,7 +98,40 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
 
+@dataclass(frozen=True)
+class Plan:
+    """What a run needs once its settings are read and its dates chosen."""
+
+    settings: RuntimeSettings
+    fetcher: DateFetcher
+    dates: list[dt.date]
+    today: dt.date
+
+
 def run(arguments: argparse.Namespace, environment: Mapping[str, str], services: Services) -> int:
+    """Fetch the dates ARGUMENTS name, reporting a run that cannot start as failed."""
+    monitor = HealthcheckMonitor(healthcheck_url(STAGE, environment), services.send)
+    try:
+        plan = make_plan(arguments, environment, services)
+    except SETUP_ERRORS as error:
+        monitor.fail(f"{STAGE} cannot start: {error}")
+        raise
+    fresh: list[dt.date] = []
+
+    def process(date: dt.date, _scratch: Path) -> None:
+        outcome = plan.fetcher.fetch(date, services.now(), force=arguments.force)
+        if outcome.newly_ok and is_recent(date, plan.today):
+            fresh.append(date)
+
+    runner = StageRunner(plan.settings, monitor, services.lower_priority)
+    status = runner.run(STAGE, plan.dates, process)
+    report_fresh_dates(fresh, healthcheck_url(FRESHNESS, environment), services.send)
+    return status
+
+
+def make_plan(
+    arguments: argparse.Namespace, environment: Mapping[str, str], services: Services
+) -> Plan:
     settings = runtime_settings(STAGE, environment)
     store = open_storage(settings_from_environment(environment))
     fetcher = DateFetcher(services.source, store, fetch_context(settings.config_file, environment))
@@ -107,16 +140,7 @@ def run(arguments: argparse.Namespace, environment: Mapping[str, str], services:
         dates = nightly_dates(today, stored_status(store))
     else:
         dates = dates_from(arguments)
-    fresh: list[dt.date] = []
-
-    def process(date: dt.date, _scratch: Path) -> None:
-        outcome = fetcher.fetch(date, services.now(), force=arguments.force)
-        if outcome.newly_ok and is_recent(date, today):
-            fresh.append(date)
-
-    status = stage_runner(settings, services).run(STAGE, dates, process)
-    report_fresh_dates(fresh, healthcheck_url(FRESHNESS, environment), services.send)
-    return status
+    return Plan(settings, fetcher, dates, today)
 
 
 def fetch_context(config_file: Path, environment: Mapping[str, str]) -> FetchContext:
@@ -134,11 +158,6 @@ def stored_status(store: ObjectStore) -> StatusLookup:
         return manifest.status if manifest else None
 
     return lookup
-
-
-def stage_runner(settings: RuntimeSettings, services: Services) -> StageRunner:
-    monitor = HealthcheckMonitor(settings.healthcheck_url, services.send)
-    return StageRunner(settings, monitor, services.lower_priority)
 
 
 def report_fresh_dates(fresh: list[dt.date], url: str | None, send: Sender) -> None:

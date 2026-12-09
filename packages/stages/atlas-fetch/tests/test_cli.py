@@ -8,7 +8,8 @@ import pytest
 
 from atlas_fetch.cli import Services, main, parse_arguments, run
 from atlas_fetch.github import UpstreamAsset, UpstreamRelease
-from atlas_schemas.manifest import SourceStatus, parse_source_manifest
+from atlas_schemas.manifest import ManifestError, SourceStatus, parse_source_manifest
+from atlas_storage.settings import StorageSettingsError
 
 REPOSITORY_CONFIG = Path(__file__).parents[4] / "config" / "detection.toml"
 FETCH_URL = "https://hc-ping.com/fetch-check"
@@ -139,3 +140,29 @@ def test_missing_settings_stop_the_run_before_it_starts(
     monkeypatch.delenv("ATLAS_PUBLIC_STORAGE_URL", raising=False)
     assert main(["2026-11-29"]) == 1
     assert "atlas-fetch cannot start: ATLAS_STORAGE_URL is not set" in capsys.readouterr().err
+
+
+def test_settings_that_stop_the_run_ping_the_fetch_check_as_failed(harness: Harness) -> None:
+    del harness.environment["ATLAS_STORAGE_URL"]
+
+    with pytest.raises(StorageSettingsError):
+        harness.run(FakeGitHub(), "--nightly")
+
+    assert harness.pings == [
+        (f"{FETCH_URL}/fail", "fetch cannot start: ATLAS_STORAGE_URL is not set")
+    ]
+
+
+def test_unreadable_stored_manifest_fails_a_nightly_run_before_it_starts(
+    harness: Harness,
+) -> None:
+    sources = harness.root / "private" / "sources"
+    sources.mkdir(parents=True)
+    (sources / "2026-11-10.json").write_text("not json")
+
+    with pytest.raises(ManifestError):
+        harness.run(FakeGitHub(), "--nightly")
+
+    [(url, body)] = harness.pings
+    assert url == f"{FETCH_URL}/fail"
+    assert body.startswith("fetch cannot start: ")
