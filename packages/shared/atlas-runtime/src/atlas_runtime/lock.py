@@ -1,4 +1,4 @@
-"""Keep pipeline stages from running beside the host's other batch jobs."""
+"""Keep pipeline stages from running beside each other."""
 
 from __future__ import annotations
 

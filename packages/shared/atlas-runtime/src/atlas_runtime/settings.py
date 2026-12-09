@@ -1,8 +1,9 @@
 """Read the settings every stage runs under from the environment.
 
-ATLAS_BATCH_LOCK_FILE names the lock file shared with the host's other batch
-jobs, and leaving it empty takes no lock. ATLAS_SCRATCH_DIR is where stages
-keep scratch files, under the system's temporary folder by default.
+ATLAS_BATCH_LOCK_FILE names the lock file the deployment's stages take, so
+they never run beside each other, and leaving it empty takes no lock.
+ATLAS_SCRATCH_DIR is where stages keep scratch files, under the system's
+temporary folder by default.
 ATLAS_HEALTHCHECK_<STAGE>_URL is a stage's Healthchecks.io ping URL, such as
 ATLAS_HEALTHCHECK_FETCH_URL, and leaving it empty sends no pings.
 ATLAS_CONFIG_FILE names the detection config, config/detection.toml by
