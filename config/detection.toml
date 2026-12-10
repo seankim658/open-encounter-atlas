@@ -7,3 +7,8 @@
 # release among them for each date. MLAT-only instances are never allowed, since
 # their releases hold no advisory messages.
 allowed_instances = ["readsb-prod-0", "readsb-staging-0"]
+
+[advisory]
+# An aircraft's advisory messages form one event until this many seconds pass
+# without one. A change of instruction or of threat stays in the same event.
+event_gap_seconds = 60

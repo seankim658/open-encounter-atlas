@@ -13,12 +13,16 @@ REPOSITORY_CONFIG = Path(__file__).parents[4] / "config" / "detection.toml"
 VALID = b"""
 [source]
 allowed_instances = ["readsb-prod-0", "readsb-staging-0"]
+
+[advisory]
+event_gap_seconds = 60
 """
 
 
 def test_repository_config_loads() -> None:
     loaded = load_detection_config(REPOSITORY_CONFIG)
     assert loaded.config.source.allowed_instances == ("readsb-prod-0", "readsb-staging-0")
+    assert loaded.config.advisory.event_gap_seconds == 60
 
 
 def test_sha256_covers_the_exact_bytes() -> None:
@@ -34,7 +38,9 @@ def test_mlat_only_instance_is_refused() -> None:
 
 
 def test_every_instance_problem_is_named_with_the_field() -> None:
-    raw = b'[source]\nallowed_instances = ["readsb-prod-0", "readsb-prod-0", "prod"]\n'
+    raw = VALID.replace(
+        b'["readsb-prod-0", "readsb-staging-0"]', b'["readsb-prod-0", "readsb-prod-0", "prod"]'
+    )
     with pytest.raises(ConfigError) as raised:
         parse_detection_config(raw, "detection.toml")
     message = str(raised.value)
@@ -49,12 +55,29 @@ def test_unknown_key_is_refused() -> None:
     with pytest.raises(
         ConfigError, match=re.escape("source.max_gap_s: Extra inputs are not permitted")
     ):
-        parse_detection_config(VALID + b"max_gap_s = 30\n", "detection.toml")
+        parse_detection_config(
+            VALID.replace(b"[advisory]", b"max_gap_s = 30\n[advisory]"), "detection.toml"
+        )
 
 
 def test_missing_section_is_refused() -> None:
     with pytest.raises(ConfigError, match=re.escape("detection.toml: source: Field required")):
         parse_detection_config(b"", "detection.toml")
+
+
+@pytest.mark.parametrize("gap", [b"0", b"-60"])
+def test_event_gap_must_be_positive(gap: bytes) -> None:
+    raw = VALID.replace(b"event_gap_seconds = 60", b"event_gap_seconds = " + gap)
+    with pytest.raises(
+        ConfigError, match=re.escape("advisory.event_gap_seconds: Input should be greater than 0")
+    ):
+        parse_detection_config(raw, "detection.toml")
+
+
+def test_missing_advisory_section_is_refused() -> None:
+    raw = VALID.split(b"[advisory]")[0]
+    with pytest.raises(ConfigError, match=re.escape("detection.toml: advisory: Field required")):
+        parse_detection_config(raw, "detection.toml")
 
 
 def test_invalid_toml_is_refused() -> None:

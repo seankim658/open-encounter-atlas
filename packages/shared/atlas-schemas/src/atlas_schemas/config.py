@@ -12,7 +12,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from atlas_schemas.errors import SchemaError, describe_validation_error
 
@@ -40,10 +40,19 @@ class SourceConfig(BaseModel):
         return instances
 
 
+class AdvisoryConfig(BaseModel):
+    """How advisory messages are grouped into events."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    event_gap_seconds: float = Field(gt=0)
+
+
 class DetectionConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     source: SourceConfig
+    advisory: AdvisoryConfig
 
 
 @dataclass(frozen=True)
