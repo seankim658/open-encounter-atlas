@@ -16,13 +16,18 @@ allowed_instances = ["readsb-prod-0", "readsb-staging-0"]
 
 [advisory]
 event_gap_seconds = 60
+clip_seconds = 300
+nearby_nm = 5
+nearby_ft = 2000
 """
 
 
 def test_repository_config_loads() -> None:
     loaded = load_detection_config(REPOSITORY_CONFIG)
     assert loaded.config.source.allowed_instances == ("readsb-prod-0", "readsb-staging-0")
-    assert loaded.config.advisory.event_gap_seconds == 60
+    advisory = loaded.config.advisory
+    assert (advisory.event_gap_seconds, advisory.clip_seconds) == (60, 300)
+    assert (advisory.nearby_nm, advisory.nearby_ft) == (5, 2000)
 
 
 def test_sha256_covers_the_exact_bytes() -> None:
@@ -65,12 +70,16 @@ def test_missing_section_is_refused() -> None:
         parse_detection_config(b"", "detection.toml")
 
 
-@pytest.mark.parametrize("gap", [b"0", b"-60"])
-def test_event_gap_must_be_positive(gap: bytes) -> None:
-    raw = VALID.replace(b"event_gap_seconds = 60", b"event_gap_seconds = " + gap)
-    with pytest.raises(
-        ConfigError, match=re.escape("advisory.event_gap_seconds: Input should be greater than 0")
-    ):
+@pytest.mark.parametrize(
+    "setting",
+    [b"event_gap_seconds = 60", b"clip_seconds = 300", b"nearby_nm = 5", b"nearby_ft = 2000"],
+)
+@pytest.mark.parametrize("value", [b"0", b"-1"])
+def test_advisory_settings_must_be_positive(setting: bytes, value: bytes) -> None:
+    name = setting.split(b" = ")[0]
+    raw = VALID.replace(setting, name + b" = " + value)
+    expected = f"advisory.{name.decode()}: Input should be greater than 0"
+    with pytest.raises(ConfigError, match=re.escape(expected)):
         parse_detection_config(raw, "detection.toml")
 
 

@@ -12,3 +12,12 @@ allowed_instances = ["readsb-prod-0", "readsb-staging-0"]
 # An aircraft's advisory messages form one event until this many seconds pass
 # without one. A change of instruction or of threat stays in the same event.
 event_gap_seconds = 60
+
+# Tracks are clipped from this many seconds before an event's first message
+# to this many seconds after its last.
+clip_seconds = 300
+
+# An event naming no threat address also clips every aircraft within this
+# horizontal and vertical distance of its aircraft at its first message.
+nearby_nm = 5
+nearby_ft = 2000

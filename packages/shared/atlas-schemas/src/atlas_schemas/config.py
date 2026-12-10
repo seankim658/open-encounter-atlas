@@ -41,11 +41,14 @@ class SourceConfig(BaseModel):
 
 
 class AdvisoryConfig(BaseModel):
-    """How advisory messages are grouped into events."""
+    """How advisory messages are grouped into events, and which tracks are clipped around them."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     event_gap_seconds: float = Field(gt=0)
+    clip_seconds: float = Field(gt=0)
+    nearby_nm: float = Field(gt=0)
+    nearby_ft: float = Field(gt=0)
 
 
 class DetectionConfig(BaseModel):
