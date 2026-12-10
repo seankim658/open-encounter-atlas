@@ -105,6 +105,7 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run atlas-extract, returning 0 when every date succeeded and 1 otherwise."""
     configure_logging()
+    quiet_http_logging()
     arguments = parse_arguments(argv)
     environment = dict(os.environ)
     try:
@@ -116,6 +117,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     except SETUP_ERRORS as error:
         logger.error("atlas-extract cannot start: %s", error)
         return 1
+
+
+def quiet_http_logging() -> None:
+    """Keep the HTTP client's per-request lines out of the log, since they name signed links."""
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
 
 
 @dataclass(frozen=True)

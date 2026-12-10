@@ -1,11 +1,14 @@
 """Stream release parts from GitHub's public download links.
 
 Release downloads need no token, so none is sent. GitHub answers each link
-with a redirect to its file host, which the client follows.
+with a redirect to its file host, which the client follows. Each part is
+logged by its GitHub link, since the file host's link carries a signed
+token that expires within the hour.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from urllib.parse import quote
@@ -14,6 +17,8 @@ import httpx2
 
 from atlas_schemas.completion import ReleaseIdentity
 from atlas_schemas.manifest import ReleaseAsset
+
+logger = logging.getLogger(__name__)
 
 DOWNLOAD_URL = "https://github.com"
 USER_AGENT = "open-encounter-atlas"
@@ -48,6 +53,7 @@ class GitHubDownloads:
     @contextmanager
     def open_part(self, release: ReleaseIdentity, asset: ReleaseAsset) -> Iterator[Iterator[bytes]]:
         url = asset_url(release, asset)
+        logger.info("streaming %s", url)
         try:
             with self._http.stream("GET", url) as response:
                 if response.status_code != httpx2.codes.OK:

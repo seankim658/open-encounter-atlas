@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 
 import httpx2
 import pytest
 
+from atlas_extract.cli import quiet_http_logging
 from atlas_extract.download import DownloadError, GitHubDownloads, asset_url, make_download_client
 from atlas_schemas.completion import ReleaseIdentity
 from atlas_schemas.manifest import ReleaseAsset
@@ -68,3 +70,18 @@ def test_connection_lost_while_streaming_fails_naming_the_link() -> None:
     )
     with pytest.raises(DownloadError, match="connection reset"):
         read_part(source)
+
+
+def test_part_is_logged_by_its_github_link_not_the_signed_one(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if str(request.url) == URL:
+            return httpx2.Response(302, headers={"Location": FILE_HOST + "?sig=secret"})
+        return httpx2.Response(200, content=b"abcdef")
+
+    quiet_http_logging()
+    with caplog.at_level(logging.INFO):
+        read_part(downloads(httpx2.MockTransport(answer)))
+    assert f"streaming {URL}" in caplog.text
+    assert "sig=secret" not in caplog.text
