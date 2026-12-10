@@ -183,6 +183,7 @@ version = "0.1.0"
 source = { editable = "packages/stages/atlas-ra" }
 dependencies = [
     { name = "atlas-advisory" },
+    { name = "atlas-geometry" },
     { name = "atlas-schemas" },
     { name = "atlas-storage" },
     { name = "duckdb" },
@@ -191,6 +192,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "atlas-advisory", editable = "packages/shared/atlas-advisory" },
+    { name = "atlas-geometry", editable = "packages/shared/atlas-geometry" },
     { name = "atlas-schemas", editable = "packages/shared/atlas-schemas" },
     { name = "atlas-storage", editable = "packages/shared/atlas-storage" },
     { name = "duckdb", specifier = ">=2.0" },

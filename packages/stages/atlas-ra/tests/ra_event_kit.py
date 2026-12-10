@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import gzip
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -15,10 +15,13 @@ from atlas_advisory.events import AdvisoryEvent, group_events
 from atlas_advisory.messages import parse_advisory_file
 from atlas_schemas.clips import CLIP_COLUMNS
 
+FIXTURES = Path(__file__).parent / "fixtures"
 DATE = dt.date(2026, 11, 29)
 MIDNIGHT = 1795910400.0
 GAP_SECONDS = 60.0
 CHARLOTTE = (35.52, -80.99)
+CRJ_KEY = "2026-11-29:a71aa5:01:58:34.2"
+ERJ_KEY = "2026-11-29:a8c6e8:01:58:34.5"
 
 
 def raw_message(
@@ -58,14 +61,23 @@ def events_of(messages: Sequence[dict[str, Any]]) -> list[AdvisoryEvent]:
     return group_events(parsed, DATE, GAP_SECONDS)
 
 
-def write_clip_file(path: Path, points: Sequence[tuple[str, Sequence[str]]]) -> None:
-    """Write a clip file with one point per ADDRESS and EVENT_KEYS pair, its other columns null."""
-    columns = ", ".join(f"{name} {kind}" for name, kind in CLIP_COLUMNS)
+def write_clip_file(path: Path, points: Sequence[Mapping[str, object]]) -> None:
+    """Write a clip file holding POINTS, each giving some columns by name, the rest null."""
+    names = ", ".join(f"{name} {kind}" for name, kind in CLIP_COLUMNS)
     with duckdb.connect() as connection:
-        connection.execute(f"CREATE TABLE clips ({columns})")
-        for second, (address, keys) in enumerate(points):
+        connection.execute(f"CREATE TABLE clips ({names})")
+        for point in points:
+            columns = ", ".join(point)
+            places = ", ".join("?" for _ in point)
             connection.execute(
-                "INSERT INTO clips (address, event_keys, time) VALUES (?, ?, ?)",
-                [address, list(keys), MIDNIGHT + second],
+                f"INSERT INTO clips ({columns}) VALUES ({places})",  # noqa: S608
+                list(point.values()),
             )
         connection.execute(f"COPY clips TO '{path}' (FORMAT parquet)")
+
+
+def charlotte_points() -> list[dict[str, object]]:
+    """Return the real clip points of the Charlotte encounter, as extraction keeps them."""
+    rows = json.loads((FIXTURES / "charlotte_clips.json").read_text())
+    names = ("address", "event_keys", "time", "lat", "lon", "baro_altitude_ft")
+    return [dict(zip(names, row, strict=True)) for row in rows]

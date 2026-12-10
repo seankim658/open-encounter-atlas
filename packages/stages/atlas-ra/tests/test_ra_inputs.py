@@ -74,7 +74,13 @@ def test_clip_event_keys_lists_each_key_once(
     tmp_path: Path, connection: duckdb.DuckDBPyConnection
 ) -> None:
     path = tmp_path / "clips.parquet"
-    write_clip_file(path, [("a71aa5", [CRJ_KEY]), ("a8c6e8", [CRJ_KEY, ERJ_KEY])])
+    write_clip_file(
+        path,
+        [
+            {"address": "a71aa5", "event_keys": [CRJ_KEY]},
+            {"address": "a8c6e8", "event_keys": [CRJ_KEY, ERJ_KEY]},
+        ],
+    )
     assert clip_event_keys(connection, path) == {CRJ_KEY, ERJ_KEY}
 
 

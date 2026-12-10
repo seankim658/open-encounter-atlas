@@ -5,6 +5,7 @@ description = "Turn each date's advisory messages and clips into advisory events
 requires-python = ">=3.12"
 dependencies = [
     "atlas-advisory",
+    "atlas-geometry",
     "atlas-schemas",
     "atlas-storage",
     "duckdb>=2.0",
@@ -16,6 +17,7 @@ build-backend = "uv_build"
 
 [tool.uv.sources]
 atlas-advisory = { workspace = true }
+atlas-geometry = { workspace = true }
 atlas-schemas = { workspace = true }
 atlas-storage = { workspace = true }
 
