@@ -45,6 +45,7 @@ allowed-exceptions = []
 "boto3==1.44.19" = "Apache-2.0"
 # botocore also vendors parts of requests, which is Apache-2.0 too.
 "botocore==1.44.19" = "Apache-2.0"
+"duckdb==2.0.1" = "MIT"
 "h11==0.16.0" = "MIT"
 "jmespath==1.1.0" = "MIT"
 # Contributions from 2017-12-01 on are Apache-2.0, earlier ones BSD-3-Clause.
