@@ -48,13 +48,15 @@ def manifest(
     )
 
 
-def record_for(built_from: SourceManifest) -> CompletionRecord:
+def record_for(
+    built_from: SourceManifest, stage: str = STAGE, completed_at: dt.datetime = AT
+) -> CompletionRecord:
     release = release_identity(built_from)
     assert release is not None
     return CompletionRecord(
-        stage=STAGE,
+        stage=stage,
         date=built_from.date,
-        completed_at=AT,
+        completed_at=completed_at,
         release=release,
         config_sha256="1" * 64,
         pipeline_version="0.1.0+abc1234",
@@ -112,3 +114,50 @@ def test_unreadable_record_is_logged_and_its_date_built(
     with caplog.at_level(logging.WARNING):
         assert dates_to_build(store, STAGE, TODAY) == [days_ago(1)]
     assert "2026-12-09 will be built again because its record cannot be read" in caplog.text
+
+
+LATER = AT + dt.timedelta(minutes=30)
+
+
+def test_later_stage_waits_for_the_earlier_stage_to_build_a_date(store: LocalStore) -> None:
+    for days in (1, 2, 3):
+        save_manifest(store, manifest(days_ago(days)))
+    save_completion_record(store, record_for(manifest(days_ago(2))))
+    save_completion_record(store, record_for(manifest(days_ago(3), size=99)))
+    assert dates_to_build(store, "ra", TODAY, after=STAGE) == [days_ago(2)]
+
+
+def test_later_stage_built_after_the_earlier_one_is_current(store: LocalStore) -> None:
+    built = manifest(days_ago(1))
+    save_manifest(store, built)
+    save_completion_record(store, record_for(built))
+    save_completion_record(store, record_for(built, "ra", LATER))
+    assert dates_to_build(store, "ra", TODAY, after=STAGE) == []
+
+
+def test_later_stage_builds_again_when_the_earlier_one_rebuilt_the_date(
+    store: LocalStore,
+) -> None:
+    built = manifest(days_ago(1))
+    save_manifest(store, built)
+    save_completion_record(store, record_for(built, "ra", AT))
+    save_completion_record(store, record_for(built, STAGE, LATER))
+    assert dates_to_build(store, "ra", TODAY, after=STAGE) == [days_ago(1)]
+
+
+def test_later_stage_builds_again_when_its_own_release_is_outdated(store: LocalStore) -> None:
+    built = manifest(days_ago(1))
+    save_manifest(store, built)
+    save_completion_record(store, record_for(built))
+    save_completion_record(store, record_for(manifest(days_ago(1), size=99), "ra", LATER))
+    assert dates_to_build(store, "ra", TODAY, after=STAGE) == [days_ago(1)]
+
+
+def test_unreadable_earlier_record_is_logged_and_its_date_waits(
+    store: LocalStore, caplog: pytest.LogCaptureFixture
+) -> None:
+    save_manifest(store, manifest(days_ago(1)))
+    store.put("runs/extract/2026-12-09.json", b"not json")
+    with caplog.at_level(logging.WARNING):
+        assert dates_to_build(store, "ra", TODAY, after=STAGE) == []
+    assert "2026-12-09 waits for extract, whose record cannot be read" in caplog.text
