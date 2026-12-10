@@ -1,0 +1,19 @@
+[project]
+name = "atlas-advisory"
+version = "0.1.0"
+description = "Read TCAS advisory messages and group them into events"
+requires-python = ">=3.12"
+dependencies = [
+    "atlas-schemas",
+    "pydantic>=2.11",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+atlas-schemas = { workspace = true }
+
+[tool.atlas]
+layer = "shared"
