@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Install or update Open Encounter Atlas's nightly jobs from the checkout at
-# /opt/open-encounter-atlas. Run it as root after every update of the checkout.
-# The jobs run as the atlas user, which can read the code but not change it.
+# /opt/open-encounter-atlas. Run it as root after every update of the checkout,
+# which may belong to root or to the user who cloned it. The jobs run as the
+# atlas user, which can read the code but not change it.
 set -euo pipefail
 
 INSTALL_DIR=/opt/open-encounter-atlas
@@ -22,13 +23,21 @@ fail() {
   exit 1
 }
 
+# Git refuses to work as root in a checkout another user owns unless told to
+# trust it, so every git command here trusts this checkout alone.
+repo_git() {
+  git -c safe.directory="$REPO" -C "$REPO" "$@"
+}
+
 check_host() {
   [[ $EUID -eq 0 ]] || fail "run it as root, such as with sudo."
   [[ $REPO == "$INSTALL_DIR" ]] || fail "run it from the checkout at $INSTALL_DIR, not $REPO."
-  command -v uv >/dev/null || fail "uv is not installed. See https://docs.astral.sh/uv/."
-  if [[ -n $(git -C "$REPO" status --porcelain) ]]; then
+  command -v uv >/dev/null ||
+    fail "root cannot find uv. Install it where root can run it, as deploy/README.md describes."
+  local changes
+  changes=$(repo_git status --porcelain) || fail "git cannot read the checkout at $REPO."
+  [[ -z $changes ]] ||
     fail "the checkout has uncommitted changes, so no commit describes the code. Commit them first."
-  fi
 }
 
 ensure_user() {
@@ -69,7 +78,7 @@ sync_environment() {
 write_install_settings() {
   # Read after each stage's settings file, so these always win.
   local commit
-  commit=$(git -C "$REPO" rev-parse HEAD)
+  commit=$(repo_git rev-parse HEAD)
   (
     umask 077
     {
