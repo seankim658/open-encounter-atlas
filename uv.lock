@@ -124,12 +124,14 @@ name = "atlas-extract"
 version = "0.1.0"
 source = { editable = "packages/stages/atlas-extract" }
 dependencies = [
+    { name = "atlas-advisory" },
     { name = "atlas-schemas" },
     { name = "httpx2" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "atlas-advisory", editable = "packages/shared/atlas-advisory" },
     { name = "atlas-schemas", editable = "packages/shared/atlas-schemas" },
     { name = "httpx2", specifier = ">=2.18" },
 ]
