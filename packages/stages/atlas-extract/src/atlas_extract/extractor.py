@@ -31,6 +31,7 @@ from atlas_records.manifests import load_manifest
 from atlas_schemas.clips import clips_key
 from atlas_schemas.completion import CompletionRecord, ReleaseIdentity, release_identity
 from atlas_schemas.config import AdvisoryConfig
+from atlas_schemas.raw_advisories import raw_advisory_key
 from atlas_storage.store import ObjectStore
 
 logger = logging.getLogger(__name__)
@@ -186,7 +187,7 @@ class DateExtractor:
         self, date: dt.date, release: ReleaseIdentity, read: DateRead, scratch: Path
     ) -> None:
         for name, raw in sorted(read.advisory_files.items()):
-            self._store.put(f"raw/acas/{date.isoformat()}/{name}", raw)
+            self._store.put(raw_advisory_key(date, name), raw)
         provenance = Provenance(
             date, release.repository, release.release_tag,
             self._context.config_sha256, self._context.pipeline_version,
