@@ -12,6 +12,7 @@ members = [
     "atlas-advisory",
     "atlas-extract",
     "atlas-fetch",
+    "atlas-ra",
     "atlas-records",
     "atlas-runtime",
     "atlas-schemas",
@@ -166,6 +167,25 @@ requires-dist = [
     { name = "atlas-storage", editable = "packages/shared/atlas-storage" },
     { name = "httpx2", specifier = ">=2.18" },
     { name = "pydantic", specifier = ">=2.11" },
+]
+
+[[package]]
+name = "atlas-ra"
+version = "0.1.0"
+source = { editable = "packages/stages/atlas-ra" }
+dependencies = [
+    { name = "atlas-advisory" },
+    { name = "atlas-schemas" },
+    { name = "atlas-storage" },
+    { name = "duckdb" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "atlas-advisory", editable = "packages/shared/atlas-advisory" },
+    { name = "atlas-schemas", editable = "packages/shared/atlas-schemas" },
+    { name = "atlas-storage", editable = "packages/shared/atlas-storage" },
+    { name = "duckdb", specifier = ">=2.0" },
 ]
 
 [[package]]
