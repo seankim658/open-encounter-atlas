@@ -1,6 +1,8 @@
 [Unit]
 Description=Open Encounter Atlas fetch, recording which adsb.lol release serves each date
-Wants=network-online.target
+# Every run of fetch, nightly or by hand, also starts extract, which waits
+# for fetch to finish.
+Wants=network-online.target atlas-extract.service
 After=network-online.target
 
 [Service]

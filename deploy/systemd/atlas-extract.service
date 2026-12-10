@@ -1,0 +1,40 @@
+[Unit]
+Description=Open Encounter Atlas extract, keeping each date's advisory files and the tracks around its events
+Wants=network-online.target
+# Started by atlas-fetch.service, and run once fetch has finished, whether
+# fetch succeeded or not, so dates fetch recorded on earlier nights still get built.
+After=network-online.target atlas-fetch.service
+
+[Service]
+Type=oneshot
+User=atlas
+Group=atlas
+WorkingDirectory=/opt/open-encounter-atlas
+# extract.env holds this stage's settings. install.env, written by install.sh,
+# is read last, so the commit, scratch folder and lock it names always win.
+EnvironmentFile=/etc/open-encounter-atlas/extract.env
+EnvironmentFile=/etc/open-encounter-atlas/install.env
+ExecStart=/opt/open-encounter-atlas/.venv/bin/atlas-extract --nightly
+# The folders install.env names, kept by systemd for the atlas user. The
+# batch lock lives in the state folder and scratch files in the cache folder.
+StateDirectory=open-encounter-atlas
+StateDirectoryMode=0700
+CacheDirectory=open-encounter-atlas
+CacheDirectoryMode=0700
+
+# Yield to everything else on the host, and be the first process ended when
+# memory runs out. A day's extraction peaked near 340 MB when measured.
+Nice=19
+CPUSchedulingPolicy=batch
+IOSchedulingClass=idle
+MemoryMax=512M
+OOMScoreAdjust=1000
+
+# A night builds at most 6 dates of roughly 10 minutes each.
+TimeoutStartSec=4h
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
