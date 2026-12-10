@@ -1,0 +1,19 @@
+[project]
+name = "atlas-extract"
+version = "0.1.0"
+description = "Stream each date's adsb.lol release and keep what the advisory layer needs"
+requires-python = ">=3.12"
+dependencies = [
+    "atlas-schemas",
+    "httpx2>=2.18",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+atlas-schemas = { workspace = true }
+
+[tool.atlas]
+layer = "stages"
