@@ -11,8 +11,9 @@ import pytest
 
 from atlas_advisory.events import AdvisoryEvent, group_events
 from atlas_advisory.messages import AdvisoryMessage
-from atlas_extract.clips import EARTH_RADIUS_NM, ClipPlan, clip_track, distance_nm
+from atlas_extract.clips import ClipPlan, clip_track
 from atlas_extract.traces import Track, parse_trace_file
+from atlas_geometry.distance import EARTH_RADIUS_NM
 from atlas_schemas.config import AdvisoryConfig
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -148,11 +149,6 @@ def test_event_without_a_position_is_listed_as_unsearched() -> None:
     assert plan.unsearched == [event.key]
     assert clipped_keys(plan, steady("c0ffee")) == set()
     assert clipped_keys(plan, steady("738a48")) == {event.key}
-
-
-def test_distance_of_one_degree_of_latitude() -> None:
-    assert distance_nm(35.0, -80.0, 36.0, -80.0) == pytest.approx(60.04, abs=0.01)
-    assert distance_nm(35.0, -80.0, 35.0, -80.0) == 0
 
 
 def test_charlotte_encounter_clips_both_real_tracks() -> None:

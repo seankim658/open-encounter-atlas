@@ -10,16 +10,14 @@ windows of several events is kept once, listing every event it serves.
 
 from __future__ import annotations
 
-import math
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 
 from atlas_advisory.events import AdvisoryEvent
 from atlas_extract.traces import Track, TrackPoint
+from atlas_geometry.distance import distance_nm
 from atlas_schemas.config import AdvisoryConfig
-
-EARTH_RADIUS_NM = 3440.065
 
 
 @dataclass(frozen=True)
@@ -125,12 +123,3 @@ def position_at(track: Track, time: float) -> tuple[float, float, float] | None:
         before.lon + (after.lon - before.lon) * share,
         before.baro_altitude_ft + (after.baro_altitude_ft - before.baro_altitude_ft) * share,
     )
-
-
-def distance_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Return the great-circle distance between two positions, in nautical miles."""
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    half_dphi = (phi2 - phi1) / 2
-    half_dlambda = math.radians(lon2 - lon1) / 2
-    a = math.sin(half_dphi) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(half_dlambda) ** 2
-    return 2 * EARTH_RADIUS_NM * math.asin(math.sqrt(a))

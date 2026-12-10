@@ -5,6 +5,7 @@ description = "Stream each date's adsb.lol release and keep what the advisory la
 requires-python = ">=3.12"
 dependencies = [
     "atlas-advisory",
+    "atlas-geometry",
     "atlas-records",
     "atlas-runtime",
     "atlas-schemas",
@@ -22,6 +23,7 @@ build-backend = "uv_build"
 
 [tool.uv.sources]
 atlas-advisory = { workspace = true }
+atlas-geometry = { workspace = true }
 atlas-records = { workspace = true }
 atlas-runtime = { workspace = true }
 atlas-schemas = { workspace = true }
