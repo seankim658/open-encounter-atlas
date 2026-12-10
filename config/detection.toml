@@ -21,3 +21,12 @@ clip_seconds = 300
 # horizontal and vertical distance of its aircraft at its first message.
 nearby_nm = 5
 nearby_ft = 2000
+
+[ra]
+# An event's closest approach to each threat is found by interpolating both
+# aircraft's clips at steps of this many seconds.
+cpa_step_seconds = 1
+
+# A closest approach is left empty when either aircraft's points either side
+# of it are more than this many seconds apart.
+cpa_max_gap_seconds = 30

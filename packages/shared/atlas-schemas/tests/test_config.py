@@ -19,6 +19,10 @@ event_gap_seconds = 60
 clip_seconds = 300
 nearby_nm = 5
 nearby_ft = 2000
+
+[ra]
+cpa_step_seconds = 1
+cpa_max_gap_seconds = 30
 """
 
 
@@ -28,6 +32,8 @@ def test_repository_config_loads() -> None:
     advisory = loaded.config.advisory
     assert (advisory.event_gap_seconds, advisory.clip_seconds) == (60, 300)
     assert (advisory.nearby_nm, advisory.nearby_ft) == (5, 2000)
+    ra = loaded.config.ra
+    assert (ra.cpa_step_seconds, ra.cpa_max_gap_seconds) == (1, 30)
 
 
 def test_sha256_covers_the_exact_bytes() -> None:
@@ -83,8 +89,24 @@ def test_advisory_settings_must_be_positive(setting: bytes, value: bytes) -> Non
         parse_detection_config(raw, "detection.toml")
 
 
+@pytest.mark.parametrize("setting", [b"cpa_step_seconds = 1", b"cpa_max_gap_seconds = 30"])
+@pytest.mark.parametrize("value", [b"0", b"-1"])
+def test_ra_settings_must_be_positive(setting: bytes, value: bytes) -> None:
+    name = setting.split(b" = ")[0]
+    raw = VALID.replace(setting, name + b" = " + value)
+    expected = f"ra.{name.decode()}: Input should be greater than 0"
+    with pytest.raises(ConfigError, match=re.escape(expected)):
+        parse_detection_config(raw, "detection.toml")
+
+
+def test_missing_ra_section_is_refused() -> None:
+    raw = VALID.split(b"[ra]")[0]
+    with pytest.raises(ConfigError, match=re.escape("detection.toml: ra: Field required")):
+        parse_detection_config(raw, "detection.toml")
+
+
 def test_missing_advisory_section_is_refused() -> None:
-    raw = VALID.split(b"[advisory]")[0]
+    raw = VALID.split(b"[advisory]")[0] + b"[ra]" + VALID.split(b"[ra]")[1]
     with pytest.raises(ConfigError, match=re.escape("detection.toml: advisory: Field required")):
         parse_detection_config(raw, "detection.toml")
 

@@ -51,11 +51,21 @@ class AdvisoryConfig(BaseModel):
     nearby_ft: float = Field(gt=0)
 
 
+class RaConfig(BaseModel):
+    """How the closest approach of an advisory event is measured."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    cpa_step_seconds: float = Field(gt=0)
+    cpa_max_gap_seconds: float = Field(gt=0)
+
+
 class DetectionConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     source: SourceConfig
     advisory: AdvisoryConfig
+    ra: RaConfig
 
 
 @dataclass(frozen=True)
