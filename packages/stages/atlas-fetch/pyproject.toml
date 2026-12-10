@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Find each date's adsb.lol release and record it in the source manifest"
 requires-python = ">=3.12"
 dependencies = [
+    "atlas-records",
     "atlas-runtime",
     "atlas-schemas",
     "atlas-storage",
@@ -19,6 +20,7 @@ requires = ["uv_build>=0.11,<0.12"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
+atlas-records = { workspace = true }
 atlas-runtime = { workspace = true }
 atlas-schemas = { workspace = true }
 atlas-storage = { workspace = true }

@@ -18,9 +18,9 @@ from pathlib import Path
 from atlas_fetch.fetcher import DateFetcher
 from atlas_fetch.github import GitHubClient, make_http_client
 from atlas_fetch.lookup import ReleaseSource
-from atlas_fetch.manifests import load_manifest
 from atlas_fetch.nightly import StatusLookup, is_recent, nightly_dates
 from atlas_fetch.record import FetchContext
+from atlas_records.manifests import load_manifest
 from atlas_runtime.dates import add_date_arguments, dates_from
 from atlas_runtime.errors import RuntimeSetupError
 from atlas_runtime.healthchecks import HealthcheckMonitor, Sender, send_ping

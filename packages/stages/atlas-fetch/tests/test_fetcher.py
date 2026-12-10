@@ -9,8 +9,8 @@ import pytest
 
 from atlas_fetch.fetcher import DateFetcher, FailedDateError
 from atlas_fetch.github import UpstreamAsset, UpstreamRelease
-from atlas_fetch.manifests import load_manifest
 from atlas_fetch.record import FetchContext
+from atlas_records.manifests import load_manifest
 from atlas_schemas.manifest import ManifestError, SourceStatus, source_manifest_key
 from atlas_storage.local import LocalStore
 

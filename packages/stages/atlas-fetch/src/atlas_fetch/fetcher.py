@@ -7,9 +7,9 @@ import logging
 from dataclasses import dataclass
 
 from atlas_fetch.lookup import ReleaseSource, find_candidates
-from atlas_fetch.manifests import load_manifest, save_manifest
 from atlas_fetch.record import FetchContext, build_manifest, replacement_reason
 from atlas_fetch.selection import Selection, select_release
+from atlas_records.manifests import load_manifest, save_manifest
 from atlas_schemas.manifest import SourceManifest, SourceStatus
 from atlas_storage.store import ObjectStore
 
