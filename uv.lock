@@ -126,7 +126,10 @@ version = "0.1.0"
 source = { editable = "packages/stages/atlas-extract" }
 dependencies = [
     { name = "atlas-advisory" },
+    { name = "atlas-records" },
+    { name = "atlas-runtime" },
     { name = "atlas-schemas" },
+    { name = "atlas-storage" },
     { name = "duckdb" },
     { name = "httpx2" },
 ]
@@ -134,7 +137,10 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "atlas-advisory", editable = "packages/shared/atlas-advisory" },
+    { name = "atlas-records", editable = "packages/shared/atlas-records" },
+    { name = "atlas-runtime", editable = "packages/shared/atlas-runtime" },
     { name = "atlas-schemas", editable = "packages/shared/atlas-schemas" },
+    { name = "atlas-storage", editable = "packages/shared/atlas-storage" },
     { name = "duckdb", specifier = ">=2.0" },
     { name = "httpx2", specifier = ">=2.18" },
 ]
