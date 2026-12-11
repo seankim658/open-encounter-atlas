@@ -1,6 +1,8 @@
 [Unit]
 Description=Open Encounter Atlas ra, turning each date's advisory messages and clips into advisory events
-Wants=network-online.target
+# Every run of ra, nightly or by hand, also starts publish, which waits for
+# ra to finish.
+Wants=network-online.target atlas-publish.service
 # Started by atlas-extract.service, and run once extract has finished,
 # whether extract succeeded or not. It builds only dates extract has built.
 After=network-online.target atlas-extract.service

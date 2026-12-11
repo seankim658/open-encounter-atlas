@@ -1,6 +1,6 @@
 # Deploying the nightly run
 
-These files run fetch, then extract, then ra every night on any Linux host with systemd, as an `atlas` user that can read the code but not change it. Nothing here depends on other software on the host. The project keeps its own batch lock, so its stages never overlap each other, and protects the host's other services with memory caps, the lowest CPU and disk priority, and by being the first process ended when memory runs out.
+These files run fetch, then extract, then ra, then publish every night on any Linux host with systemd, as an `atlas` user that can read the code but not change it. Nothing here depends on other software on the host. The project keeps its own batch lock, so its stages never overlap each other, and protects the host's other services with memory caps, the lowest CPU and disk priority, and by being the first process ended when memory runs out.
 
 | File                          | What it does                                                                  |
 | ----------------------------- | ----------------------------------------------------------------------------- |
@@ -8,7 +8,8 @@ These files run fetch, then extract, then ra every night on any Linux host with 
 | `systemd/atlas-fetch.service` | Runs `atlas-fetch --nightly` once, and starts the extract service             |
 | `systemd/atlas-fetch.timer`   | Starts the fetch service at 05:37 UTC, up to 30 minutes later at random, and at boot if the host was off at that time |
 | `systemd/atlas-extract.service` | Runs `atlas-extract --nightly` once, after fetch has finished, whether fetch succeeded or not, and starts the ra service |
-| `systemd/atlas-ra.service`    | Runs `atlas-ra --nightly` once, after extract has finished, whether extract succeeded or not |
+| `systemd/atlas-ra.service`    | Runs `atlas-ra --nightly` once, after extract has finished, whether extract succeeded or not, and starts the publish service |
+| `systemd/atlas-publish.service` | Runs `atlas-publish --nightly` once, after ra has finished, whether ra succeeded or not |
 
 | Path                                | Holds                                                                    |
 | ----------------------------------- | ------------------------------------------------------------------------ |
@@ -16,6 +17,7 @@ These files run fetch, then extract, then ra every night on any Linux host with 
 | `/etc/open-encounter-atlas/fetch.env` | Fetch's settings, readable by root only                               |
 | `/etc/open-encounter-atlas/extract.env` | Extract's settings, readable by root only                           |
 | `/etc/open-encounter-atlas/ra.env`  | Ra's settings, readable by root only                                     |
+| `/etc/open-encounter-atlas/publish.env` | Publish's settings, readable by root only                            |
 | `/etc/open-encounter-atlas/install.env` | Written by `install.sh`. The checkout's commit, named in every output beside the package version, and the scratch folder and lock below. It is read after each stage's own file, so these win |
 | `/var/lib/open-encounter-atlas`     | The batch lock, kept by systemd for the `atlas` user                     |
 | `/var/cache/open-encounter-atlas`   | Scratch files, kept by systemd for the `atlas` user                      |
@@ -38,14 +40,14 @@ Run these as your own user, with sudo where shown.
    git clone git@github.com:seankim658/open-encounter-atlas.git /opt/open-encounter-atlas
    ```
 
-3. Run `install.sh` once. It creates the `atlas` user, copies `.env.example` to `/etc/open-encounter-atlas/fetch.env`, `extract.env` and `ra.env`, and stops.
+3. Run `install.sh` once. It creates the `atlas` user, copies `.env.example` to `/etc/open-encounter-atlas/fetch.env`, `extract.env`, `ra.env` and `publish.env`, and stops.
 
    ```bash
    cd /opt/open-encounter-atlas
    sudo bash deploy/install.sh
    ```
 
-4. Fill in each stage's settings with `sudoedit /etc/open-encounter-atlas/fetch.env`, `sudoedit /etc/open-encounter-atlas/extract.env` and `sudoedit /etc/open-encounter-atlas/ra.env`. Replace the example values rather than adding lines. The settings `install.env` provides are already commented out. Each stage reads only the settings it uses, so leave the others empty.
+4. Fill in each stage's settings with `sudoedit /etc/open-encounter-atlas/fetch.env`, `sudoedit /etc/open-encounter-atlas/extract.env`, `sudoedit /etc/open-encounter-atlas/ra.env` and `sudoedit /etc/open-encounter-atlas/publish.env`. Replace the example values rather than adding lines. The settings `install.env` provides are already commented out. Each stage reads only the settings it uses, so leave the others empty.
 
    Fetch's settings are below.
 
@@ -77,24 +79,53 @@ Run these as your own user, with sudo where shown.
    | `ATLAS_HEALTHCHECK_RA_URL`                   | A check with a period of 1 day and a grace time of 9 hours  |
    | `ATLAS_MEMORY_LIMIT_MB`                      | Empty, for DuckDB's default of 400. The service caps the whole process at 256 MB, and a day stays far below DuckDB's limit |
 
+   Publish's settings are below. Publish is the only stage that writes to the public bucket, so its token is the only one applied to it.
+
+   | Setting                                      | Value on the hosted instance                                |
+   | -------------------------------------------- | ----------------------------------------------------------- |
+   | `ATLAS_STORAGE_URL`, `ATLAS_PUBLIC_STORAGE_URL`, `ATLAS_S3_ENDPOINT_URL` | The same as fetch's                         |
+   | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Keys of a fourth R2 token, for publish alone, with Object Read & Write on both the private and the public bucket, and the same client IP filter as fetch's |
+   | `ATLAS_HEALTHCHECK_PUBLISH_URL`              | A check with a period of 1 day and a grace time of 9 hours  |
+   | `ATLAS_MEMORY_LIMIT_MB`                      | Empty, as for ra                                            |
+   | `ATLAS_PUBLISH_RELEASED_LAYERS`              | Empty until a layer's replay review is recorded. See [Releasing a layer](#releasing-a-layer) |
+
 5. Run `sudo bash deploy/install.sh` again. It installs the Python environment as root under the checkout, in `.venv` and `.python`, which git ignores. Then it writes `install.env` and starts the timer.
 6. Try a run now rather than waiting for the night. Starting fetch also starts extract, which runs once fetch finishes, and extract starts ra, which runs once extract finishes.
 
    ```bash
    sudo systemctl start atlas-fetch.service
-   sudo journalctl -u atlas-fetch.service -u atlas-extract.service -u atlas-ra.service --since today --no-pager -f
+   sudo journalctl -u atlas-fetch.service -u atlas-extract.service -u atlas-ra.service -u atlas-publish.service --since today --no-pager -f
    ```
 
-   Fetch's log ends with a line such as `fetch: 7 dates run, 0 failed`, and the private bucket holds a manifest at `sources/{date}.json` for each date. Extract then logs a line per date it builds, starting `extract 2026-12-09:`, and ends with a line such as `extract: 6 dates run, 0 failed`. Each built date has `raw/acas/{date}/`, `clips/{date}.parquet` and `runs/extract/{date}.json` in the private bucket. A night builds at most 6 dates, newest first, and logs the dates it leaves for the next night. Ra then logs a line per date it builds, starting `ra 2026-12-09:`, with the events kept and left out, and ends with a line such as `ra: 6 dates run, 0 failed`. Each built date has `ra_events/{date}.parquet` and `runs/ra/{date}.json` in the private bucket. Ra builds only dates extract has built, so a date extract left for a later night waits for it. Press Ctrl-C to stop following the log.
+   Fetch's log ends with a line such as `fetch: 7 dates run, 0 failed`, and the private bucket holds a manifest at `sources/{date}.json` for each date. Extract then logs a line per date it builds, starting `extract 2026-12-09:`, and ends with a line such as `extract: 6 dates run, 0 failed`. Each built date has `raw/acas/{date}/`, `clips/{date}.parquet` and `runs/extract/{date}.json` in the private bucket. A night builds at most 6 dates, newest first, and logs the dates it leaves for the next night. Ra then logs a line per date it builds, starting `ra 2026-12-09:`, with the events kept and left out, and ends with a line such as `ra: 6 dates run, 0 failed`. Each built date has `ra_events/{date}.parquet` and `runs/ra/{date}.json` in the private bucket. Ra builds only dates extract has built, so a date extract left for a later night waits for it. Publish then logs a line per date it stages, starting `publish 2026-12-09:`, with the events, clip rows and row groups staged, then a line starting `publish index:`, and ends with a line such as `publish: 6 dates run, 0 failed`. Each staged date has `staging/ra/events/{date}.parquet`, `staging/ra/clips/{date}.parquet`, `publish/ra/{date}.json` and `runs/publish/{date}.json` in the private bucket, beside `staging/index.json`. Until a layer is released, the public bucket is left untouched. Press Ctrl-C to stop following the log.
 
    If a log says `cannot start`, it names the setting or the storage error to fix, and that stage's check on Healthchecks.io is marked down. An `AccessDenied` from storage usually means the token is not applied to the private bucket, or its client IP filter leaves out the host's address. Extract also refuses to start with under 15 GB free for scratch files.
 
-   To run extract alone, start its service. Each start builds the next 6 dates a nightly run would, so starting it again after it finishes works through a backlog sooner than the nights would. It starts ra too, as the nightly run does. To run ra alone, start its own service.
+   To run extract alone, start its service. Each start builds the next 6 dates a nightly run would, so starting it again after it finishes works through a backlog sooner than the nights would. It starts ra too, as the nightly run does, and ra starts publish. To run ra and publish, start ra's service, and to run publish alone, start its own.
 
    ```bash
    sudo systemctl start atlas-extract.service
    sudo systemctl start atlas-ra.service
+   sudo systemctl start atlas-publish.service
    ```
+
+## Releasing a layer
+
+Publish stages every date in the private bucket, and copies nothing to the public bucket until a layer is released. Release a layer once, after its replay review is recorded, by naming it in publish's settings.
+
+```bash
+sudoedit /etc/open-encounter-atlas/publish.env
+```
+
+```bash
+ATLAS_PUBLISH_RELEASED_LAYERS=ra
+```
+
+The next run copies every staged date of that layer to the public bucket, then writes `index.json` there, and later nights copy each new or rebuilt date on their own. To release now rather than at night, start publish's service. It releases even when no date is due.
+
+```bash
+sudo systemctl start atlas-publish.service
+```
 
 ## Updating
 
@@ -105,5 +136,7 @@ cd /opt/open-encounter-atlas
 git pull
 sudo bash deploy/install.sh
 ```
+
+When an update adds a stage, `install.sh` writes that stage's settings file from `.env.example` and stops. Fill it in as step 4 describes, then run `install.sh` again.
 
 `install.sh` refuses a checkout with uncommitted changes, since no commit would describe the code that runs. A checkout that root owns works the same way, with `sudo git pull` in place of `git pull`.

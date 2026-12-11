@@ -1,0 +1,43 @@
+[Unit]
+Description=Open Encounter Atlas publish, staging each date's published files and releasing released layers
+Wants=network-online.target
+# Started by atlas-ra.service, and run once ra has finished, whether ra
+# succeeded or not. It stages only dates ra has built, and rewrites the
+# indexes and copies released layers even when no date is due.
+After=network-online.target atlas-ra.service
+
+[Service]
+Type=oneshot
+User=atlas
+Group=atlas
+WorkingDirectory=/opt/open-encounter-atlas
+# publish.env holds this stage's settings. install.env, written by install.sh,
+# is read last, so the commit, scratch folder and lock it names always win.
+EnvironmentFile=/etc/open-encounter-atlas/publish.env
+EnvironmentFile=/etc/open-encounter-atlas/install.env
+ExecStart=/opt/open-encounter-atlas/.venv/bin/atlas-publish --nightly
+# The folders install.env names, kept by systemd for the atlas user. The
+# batch lock lives in the state folder and scratch files in the cache folder.
+StateDirectory=open-encounter-atlas
+StateDirectoryMode=0700
+CacheDirectory=open-encounter-atlas
+CacheDirectoryMode=0700
+
+# Yield to everything else on the host, and be the first process ended when
+# memory runs out. Publishing reads one day's events and clips, a few MB,
+# about the size ra reads, so it shares ra's cap.
+Nice=19
+CPUSchedulingPolicy=batch
+IOSchedulingClass=idle
+MemoryMax=256M
+OOMScoreAdjust=1000
+
+# A night stages at most 6 dates of a few seconds each, then copies released
+# dates to the public bucket.
+TimeoutStartSec=1h
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
