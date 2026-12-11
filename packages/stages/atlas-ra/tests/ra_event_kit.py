@@ -14,11 +14,19 @@ import duckdb
 from atlas_advisory.events import AdvisoryEvent, group_events
 from atlas_advisory.messages import parse_advisory_file
 from atlas_schemas.clips import CLIP_COLUMNS
+from atlas_schemas.config import RaConfig
 
 FIXTURES = Path(__file__).parent / "fixtures"
 DATE = dt.date(2026, 11, 29)
 MIDNIGHT = 1795910400.0
 GAP_SECONDS = 60.0
+RA_SETTINGS = RaConfig(
+    pair_window_seconds=120,
+    cpa_step_seconds=1,
+    cpa_max_gap_seconds=30,
+    rate_offset_seconds=15,
+    rate_tolerance_seconds=5,
+)
 CHARLOTTE = (35.52, -80.99)
 CRJ_KEY = "2026-11-29:a71aa5:01:58:34.2"
 ERJ_KEY = "2026-11-29:a8c6e8:01:58:34.5"

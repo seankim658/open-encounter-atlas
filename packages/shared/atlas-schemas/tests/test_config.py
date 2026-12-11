@@ -24,6 +24,8 @@ nearby_ft = 2000
 pair_window_seconds = 120
 cpa_step_seconds = 1
 cpa_max_gap_seconds = 30
+rate_offset_seconds = 15
+rate_tolerance_seconds = 5
 """
 
 
@@ -35,6 +37,7 @@ def test_repository_config_loads() -> None:
     assert (advisory.nearby_nm, advisory.nearby_ft) == (5, 2000)
     ra = loaded.config.ra
     assert (ra.pair_window_seconds, ra.cpa_step_seconds, ra.cpa_max_gap_seconds) == (120, 1, 30)
+    assert (ra.rate_offset_seconds, ra.rate_tolerance_seconds) == (15, 5)
 
 
 def test_sha256_covers_the_exact_bytes() -> None:
@@ -90,7 +93,10 @@ def test_advisory_settings_must_be_positive(setting: bytes, value: bytes) -> Non
         parse_detection_config(raw, "detection.toml")
 
 
-@pytest.mark.parametrize("setting", [b"cpa_step_seconds = 1", b"cpa_max_gap_seconds = 30"])
+@pytest.mark.parametrize(
+    "setting",
+    [b"cpa_step_seconds = 1", b"cpa_max_gap_seconds = 30", b"rate_offset_seconds = 15"],
+)
 @pytest.mark.parametrize("value", [b"0", b"-1"])
 def test_ra_settings_must_be_positive(setting: bytes, value: bytes) -> None:
     name = setting.split(b" = ")[0]
@@ -109,6 +115,15 @@ def test_pair_window_may_be_zero_but_not_negative() -> None:
     )
     raw = VALID.replace(b"pair_window_seconds = 120", b"pair_window_seconds = -1")
     expected = "ra.pair_window_seconds: Input should be greater than or equal to 0"
+    with pytest.raises(ConfigError, match=re.escape(expected)):
+        parse_detection_config(raw, "detection.toml")
+
+
+def test_rate_tolerance_may_be_zero_but_not_negative() -> None:
+    zero = VALID.replace(b"rate_tolerance_seconds = 5", b"rate_tolerance_seconds = 0")
+    assert parse_detection_config(zero, "a").config.ra.rate_tolerance_seconds == 0
+    raw = VALID.replace(b"rate_tolerance_seconds = 5", b"rate_tolerance_seconds = -1")
+    expected = "ra.rate_tolerance_seconds: Input should be greater than or equal to 0"
     with pytest.raises(ConfigError, match=re.escape(expected)):
         parse_detection_config(raw, "detection.toml")
 

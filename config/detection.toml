@@ -35,3 +35,11 @@ cpa_step_seconds = 1
 # A closest approach is left empty when either aircraft's points either side
 # of it are more than this many seconds apart.
 cpa_max_gap_seconds = 30
+
+# An event records its aircraft's vertical rate at the first message and
+# this many seconds later, each from the clip point nearest that moment.
+rate_offset_seconds = 15
+
+# A vertical rate is left empty when no clip point with a barometric rate
+# lies within this many seconds of its moment.
+rate_tolerance_seconds = 5

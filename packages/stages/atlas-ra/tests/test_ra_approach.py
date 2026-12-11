@@ -9,6 +9,7 @@ from ra_event_kit import (
     CRJ_KEY,
     ERJ_KEY,
     MIDNIGHT,
+    RA_SETTINGS,
     charlotte_points,
     events_of,
     raw_message,
@@ -18,11 +19,8 @@ from ra_event_kit import (
 from atlas_advisory.events import AdvisoryEvent
 from atlas_ra.approach import FEET_PER_NM, ApproachFinder
 from atlas_ra.clip_tracks import ClipPoints, ClipTrack, TrackSample
-from atlas_schemas.config import RaConfig
 
-FINDER = ApproachFinder(
-    RaConfig(pair_window_seconds=120, cpa_step_seconds=1, cpa_max_gap_seconds=30)
-)
+FINDER = ApproachFinder(RA_SETTINGS)
 LAT = 35.0
 
 

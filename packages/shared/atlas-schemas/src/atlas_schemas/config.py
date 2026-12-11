@@ -52,13 +52,15 @@ class AdvisoryConfig(BaseModel):
 
 
 class RaConfig(BaseModel):
-    """How advisory events are paired into encounters and their closest approach measured."""
+    """How advisory events are paired, and their closest approach and vertical rates measured."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     pair_window_seconds: float = Field(ge=0)
     cpa_step_seconds: float = Field(gt=0)
     cpa_max_gap_seconds: float = Field(gt=0)
+    rate_offset_seconds: float = Field(gt=0)
+    rate_tolerance_seconds: float = Field(ge=0)
 
 
 class DetectionConfig(BaseModel):
