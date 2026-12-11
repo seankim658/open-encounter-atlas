@@ -8,6 +8,7 @@ dist/
 # Environments and secrets
 .venv/
 .env
+.atlas-public.env
 
 # Tool caches
 .mypy_cache/
