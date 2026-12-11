@@ -26,6 +26,10 @@ cpa_step_seconds = 1
 cpa_max_gap_seconds = 30
 rate_offset_seconds = 15
 rate_tolerance_seconds = 5
+
+[region]
+boundary_file = "region/us48-12nm.geojson"
+boundary_sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 """
 
 
@@ -38,6 +42,12 @@ def test_repository_config_loads() -> None:
     ra = loaded.config.ra
     assert (ra.pair_window_seconds, ra.cpa_step_seconds, ra.cpa_max_gap_seconds) == (120, 1, 30)
     assert (ra.rate_offset_seconds, ra.rate_tolerance_seconds) == (15, 5)
+
+
+def test_repository_config_names_its_region_file_and_digest() -> None:
+    region = load_detection_config(REPOSITORY_CONFIG).config.region
+    boundary = region.boundary_path(REPOSITORY_CONFIG).read_bytes()
+    assert hashlib.sha256(boundary).hexdigest() == region.boundary_sha256
 
 
 def test_sha256_covers_the_exact_bytes() -> None:
@@ -128,8 +138,27 @@ def test_rate_tolerance_may_be_zero_but_not_negative() -> None:
         parse_detection_config(raw, "detection.toml")
 
 
+def test_region_boundary_is_found_beside_the_config() -> None:
+    region = parse_detection_config(VALID, "a").config.region
+    assert region.boundary_path(Path("/etc/atlas/detection.toml")) == Path(
+        "/etc/atlas/region/us48-12nm.geojson"
+    )
+
+
+def test_region_digest_must_be_sha256_hex() -> None:
+    raw = VALID.replace(b'boundary_sha256 = "' + b"a" * 64, b'boundary_sha256 = "' + b"A" * 64)
+    with pytest.raises(ConfigError, match=re.escape("region.boundary_sha256: String should match")):
+        parse_detection_config(raw, "detection.toml")
+
+
+def test_missing_region_section_is_refused() -> None:
+    raw = VALID.split(b"[region]")[0]
+    with pytest.raises(ConfigError, match=re.escape("detection.toml: region: Field required")):
+        parse_detection_config(raw, "detection.toml")
+
+
 def test_missing_ra_section_is_refused() -> None:
-    raw = VALID.split(b"[ra]")[0]
+    raw = VALID.split(b"[ra]")[0] + b"[region]" + VALID.split(b"[region]")[1]
     with pytest.raises(ConfigError, match=re.escape("detection.toml: ra: Field required")):
         parse_detection_config(raw, "detection.toml")
 

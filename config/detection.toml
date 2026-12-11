@@ -43,3 +43,12 @@ rate_offset_seconds = 15
 # A vertical rate is left empty when no clip point with a barometric rate
 # lies within this many seconds of its moment.
 rate_tolerance_seconds = 5
+
+[region]
+# Events count only when their first position lies inside this boundary, the
+# 48 contiguous states and the District of Columbia with 12 nautical miles of
+# coastal water. The path is taken from this file's folder, and the SHA-256
+# must match the file, so a change to the region changes this file too.
+# config/region/README.md says how the boundary was built.
+boundary_file = "region/us48-12nm.geojson"
+boundary_sha256 = "29373f12816a465916a30545bac3817c2897d392f07ff259379dd25a851bee19"

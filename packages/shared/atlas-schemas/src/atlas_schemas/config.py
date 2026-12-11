@@ -15,6 +15,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from atlas_schemas.errors import SchemaError, describe_validation_error
+from atlas_schemas.manifest import Sha256Hex
 
 INSTANCE_NAME = re.compile(r"^readsb-[a-z0-9]+-[0-9]+$")
 REQUIRED_INSTANCES = ("readsb-prod-0", "readsb-staging-0")
@@ -63,12 +64,29 @@ class RaConfig(BaseModel):
     rate_tolerance_seconds: float = Field(ge=0)
 
 
+class RegionConfig(BaseModel):
+    """The boundary file of the region events must fall in, and its SHA-256.
+
+    BOUNDARY_FILE is taken from the folder that holds the detection config,
+    so the config and its region move together.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    boundary_file: str = Field(min_length=1)
+    boundary_sha256: Sha256Hex
+
+    def boundary_path(self, config_file: Path) -> Path:
+        return config_file.parent / self.boundary_file
+
+
 class DetectionConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     source: SourceConfig
     advisory: AdvisoryConfig
     ra: RaConfig
+    region: RegionConfig
 
 
 @dataclass(frozen=True)
