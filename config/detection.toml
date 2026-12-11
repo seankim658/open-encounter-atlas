@@ -23,6 +23,11 @@ nearby_nm = 5
 nearby_ft = 2000
 
 [ra]
+# Two events form one encounter when at least one reports the other's
+# aircraft as its threat and their messages overlap or come within this
+# many seconds of each other.
+pair_window_seconds = 120
+
 # An event's closest approach to each threat is found by interpolating both
 # aircraft's clips at steps of this many seconds.
 cpa_step_seconds = 1

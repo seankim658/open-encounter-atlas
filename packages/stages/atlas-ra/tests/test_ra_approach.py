@@ -20,7 +20,9 @@ from atlas_ra.approach import FEET_PER_NM, ApproachFinder
 from atlas_ra.clip_tracks import ClipPoints, ClipTrack, TrackSample
 from atlas_schemas.config import RaConfig
 
-FINDER = ApproachFinder(RaConfig(cpa_step_seconds=1, cpa_max_gap_seconds=30))
+FINDER = ApproachFinder(
+    RaConfig(pair_window_seconds=120, cpa_step_seconds=1, cpa_max_gap_seconds=30)
+)
 LAT = 35.0
 
 
