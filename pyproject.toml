@@ -80,6 +80,12 @@ mypy_path = ["scripts", "packages/stages/atlas-extract/tests", "packages/stages/
 explicit_package_bases = true
 plugins = ["pydantic.mypy"]
 
+# scripts/build_region.py declares its own dependencies and runs apart from
+# the project, so its geometry libraries are not installed here.
+[[tool.mypy.overrides]]
+module = ["numpy", "numpy.*", "pyproj", "pyproj.*", "shapefile", "shapely", "shapely.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["packages", "scripts"]
 pythonpath = ["scripts", "packages/stages/atlas-extract/tests", "packages/stages/atlas-ra/tests"]
