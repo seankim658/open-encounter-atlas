@@ -2,8 +2,7 @@
 
 A nightly run builds, newest first, the dates of the last 30 whose source
 manifest is ok and whose outputs do not rest on the release it names, at
-most --max-dates of them. Dates left over wait for the next run, so a
-backlog clears over several nights instead of one long one.
+most --max-dates of them.
 """
 
 from __future__ import annotations
@@ -24,6 +23,7 @@ from atlas_records.completions import dates_to_build
 from atlas_runtime.dates import add_date_arguments, dates_from
 from atlas_runtime.errors import RuntimeSetupError
 from atlas_runtime.healthchecks import HealthcheckMonitor, Sender, send_ping
+from atlas_runtime.nightly import add_nightly_arguments, check_nightly_arguments, limit_dates
 from atlas_runtime.priority import lower_cpu_priority
 from atlas_runtime.runner import StageRunner, configure_logging
 from atlas_runtime.settings import RuntimeSettings, healthcheck_url, runtime_settings
@@ -31,7 +31,7 @@ from atlas_runtime.version import pipeline_version
 from atlas_schemas.config import load_detection_config
 from atlas_schemas.errors import SchemaError
 from atlas_storage.settings import open_storage, settings_from_environment
-from atlas_storage.store import ObjectStore, StorageError
+from atlas_storage.store import StorageError
 
 logger = logging.getLogger(__name__)
 
@@ -64,30 +64,16 @@ def free_disk_bytes(path: Path) -> int:
     return shutil.disk_usage(existing).free
 
 
-def positive_count(text: str) -> int:
-    if not text.isdigit() or int(text) == 0:
-        raise argparse.ArgumentTypeError(f"must be a whole number above 0, got {text!r}")
-    return int(text)
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="atlas-extract",
         description="Keep each date's advisory files and the track points around its events.",
     )
     add_date_arguments(parser, required=False)
-    parser.add_argument(
-        "--nightly",
-        action="store_true",
-        help="build the dates of the 30 before today (UTC) whose outputs do not match "
-        "their source manifest, newest first, instead of naming dates",
-    )
-    parser.add_argument(
-        "--max-dates",
-        type=positive_count,
-        default=None,
-        metavar="N",
-        help=f"with --nightly, build at most N dates (default {DEFAULT_MAX_DATES})",
+    add_nightly_arguments(
+        parser,
+        "the dates of the 30 before today (UTC) whose outputs do not match their source manifest",
+        DEFAULT_MAX_DATES,
     )
     return parser
 
@@ -95,10 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
 def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = build_parser()
     arguments = parser.parse_args(argv)
-    if bool(arguments.dates) == arguments.nightly:
-        parser.error("name DATE arguments or give --nightly, but not both")
-    if arguments.max_dates is not None and not arguments.nightly:
-        parser.error("--max-dates applies only with --nightly")
+    check_nightly_arguments(parser, arguments)
     return arguments
 
 
@@ -158,8 +141,8 @@ def make_plan(
     store = open_storage(settings_from_environment(environment))
     extractor = DateExtractor(store, services.source, extract_context(settings, environment))
     if arguments.nightly:
-        limit = arguments.max_dates or DEFAULT_MAX_DATES
-        dates = nightly_dates(store, services.now().date(), limit)
+        due = dates_to_build(store, STAGE, services.now().date())
+        dates = limit_dates(due, arguments.max_dates or DEFAULT_MAX_DATES)
     else:
         dates = dates_from(arguments)
     return Plan(settings, extractor, dates)
@@ -172,15 +155,6 @@ def check_free_disk(scratch_root: Path, free_bytes: Callable[[Path], int]) -> No
             f"extraction needs {MIN_FREE_BYTES / 1e9:.0f} GB free under {scratch_root}, "
             f"but only {free / 1e9:.1f} GB is"
         )
-
-
-def nightly_dates(store: ObjectStore, today: dt.date, limit: int) -> list[dt.date]:
-    """Return at most LIMIT of the dates to build, newest first, logging those left for later."""
-    due = dates_to_build(store, STAGE, today)
-    if len(due) > limit:
-        waiting = ", ".join(date.isoformat() for date in due[limit:])
-        logger.info("%d more dates wait for a later run: %s", len(due) - limit, waiting)
-    return due[:limit]
 
 
 def extract_context(settings: RuntimeSettings, environment: Mapping[str, str]) -> ExtractContext:
