@@ -7,6 +7,7 @@ dependencies = [
     "atlas-advisory",
     "atlas-geometry",
     "atlas-parquet",
+    "atlas-records",
     "atlas-schemas",
     "atlas-storage",
     "duckdb>=2.0",
@@ -20,6 +21,7 @@ build-backend = "uv_build"
 atlas-advisory = { workspace = true }
 atlas-geometry = { workspace = true }
 atlas-parquet = { workspace = true }
+atlas-records = { workspace = true }
 atlas-schemas = { workspace = true }
 atlas-storage = { workspace = true }
 
