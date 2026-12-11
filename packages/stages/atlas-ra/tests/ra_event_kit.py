@@ -87,5 +87,5 @@ def write_clip_file(path: Path, points: Sequence[Mapping[str, object]]) -> None:
 def charlotte_points() -> list[dict[str, object]]:
     """Return the real clip points of the Charlotte encounter, as extraction keeps them."""
     rows = json.loads((FIXTURES / "charlotte_clips.json").read_text())
-    names = ("address", "event_keys", "time", "lat", "lon", "baro_altitude_ft")
+    names = ("address", "event_keys", "time", "lat", "lon", "baro_altitude_ft", "baro_rate_fpm")
     return [dict(zip(names, row, strict=True)) for row in rows]

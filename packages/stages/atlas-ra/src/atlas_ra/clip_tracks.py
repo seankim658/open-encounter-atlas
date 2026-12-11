@@ -1,8 +1,9 @@
-"""Read the clip points of each event's aircraft, as tracks positions can be interpolated on.
+"""Read the clip points of each event's aircraft, as tracks and as vertical rates.
 
-Only points with a barometric altitude are kept, since closest approaches
-compare barometric altitudes. A point readsb gave a geometric altitude for,
-or one on the ground, leaves a longer gap between the points around it.
+Tracks hold only points with a barometric altitude, since closest
+approaches compare barometric altitudes. A point readsb gave a geometric
+altitude for, or one on the ground, leaves a longer gap between the points
+around it. Rates hold only points with a barometric vertical rate.
 """
 
 from __future__ import annotations
@@ -24,6 +25,12 @@ class TrackSample:
     lat: float
     lon: float
     altitude_ft: float
+
+
+@dataclass(frozen=True, slots=True)
+class RateSample:
+    time: float
+    rate_fpm: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,25 +85,37 @@ def interpolate(before: TrackSample, after: TrackSample, time: float) -> Fix:
 
 
 class ClipPoints:
-    """A date's clip points with a barometric altitude, loaded once and read by event.
+    """A date's clip points, loaded once and read by event.
 
     The points fill a table of CONNECTION, so a connection holds one date's points.
     """
 
     def __init__(self, connection: duckdb.DuckDBPyConnection, clip_file: Path) -> None:
         self._connection = connection
-        connection.read_parquet(str(clip_file)).filter("baro_altitude_ft IS NOT NULL").project(
-            "address, event_keys, time, lat, lon, baro_altitude_ft"
+        points = connection.read_parquet(str(clip_file))
+        points.filter("baro_altitude_ft IS NOT NULL OR baro_rate_fpm IS NOT NULL").project(
+            "address, event_keys, time, lat, lon, baro_altitude_ft, baro_rate_fpm"
         ).create(POINTS_TABLE)
 
     def tracks_for(self, event_key: str) -> dict[str, ClipTrack]:
         """Return, by address, the track of every aircraft clipped for EVENT_KEY."""
         rows = self._connection.execute(
             f"SELECT address, time, lat, lon, baro_altitude_ft FROM {POINTS_TABLE} "  # noqa: S608
-            "WHERE list_contains(event_keys, ?) ORDER BY address, time",
+            "WHERE list_contains(event_keys, ?) AND baro_altitude_ft IS NOT NULL "
+            "ORDER BY address, time",
             [event_key],
         ).fetchall()
         samples: defaultdict[str, list[TrackSample]] = defaultdict(list)
         for address, time, lat, lon, altitude in rows:
             samples[address].append(TrackSample(time, lat, lon, altitude))
         return {address: ClipTrack(points) for address, points in samples.items()}
+
+    def rates_for(self, event_key: str, address: str) -> list[RateSample]:
+        """Return ADDRESS's barometric vertical rates clipped for EVENT_KEY, in time order."""
+        rows = self._connection.execute(
+            f"SELECT time, baro_rate_fpm FROM {POINTS_TABLE} "  # noqa: S608
+            "WHERE list_contains(event_keys, ?) AND address = ? AND baro_rate_fpm IS NOT NULL "
+            "ORDER BY time",
+            [event_key, address],
+        ).fetchall()
+        return [RateSample(time, rate) for time, rate in rows]
