@@ -15,6 +15,7 @@ from atlas_advisory.events import AdvisoryEvent, group_events
 from atlas_advisory.messages import parse_advisory_file
 from atlas_schemas.clips import CLIP_COLUMNS
 from atlas_schemas.config import RaConfig
+from atlas_schemas.provenance import Provenance
 
 FIXTURES = Path(__file__).parent / "fixtures"
 DATE = dt.date(2026, 11, 29)
@@ -26,6 +27,13 @@ RA_SETTINGS = RaConfig(
     cpa_max_gap_seconds=30,
     rate_offset_seconds=15,
     rate_tolerance_seconds=5,
+)
+PROVENANCE = Provenance(
+    date=DATE,
+    repository="adsblol/globe_history_2026",
+    release_tag="v2026.11.29-planes-readsb-prod-0",
+    config_sha256="c" * 64,
+    pipeline_version="0.1.0+abc1234",
 )
 CHARLOTTE = (35.52, -80.99)
 CRJ_KEY = "2026-11-29:a71aa5:01:58:34.2"
@@ -40,8 +48,12 @@ def raw_message(
     threat: str | None = None,
     position: tuple[float, float] | None = CHARLOTTE,
     altitude: int | str = 6600,
+    **fields: Any,
 ) -> dict[str, Any]:
-    """Return one advisory message as the archive writes it, SECONDS after midnight."""
+    """Return one advisory message as the archive writes it, SECONDS after midnight.
+
+    FIELDS adds or replaces top-level fields, such as `flight` or `t`.
+    """
     clock = dt.datetime.fromtimestamp(MIDNIGHT + seconds, dt.UTC)
     acas: dict[str, Any] = {
         "utc": clock.strftime("%Y-%m-%d %H:%M:%S.") + str(clock.microsecond // 100_000),
@@ -56,7 +68,7 @@ def raw_message(
     if position:
         message["lat"], message["lon"] = position
     message["acas_ra"] = acas
-    return message
+    return message | fields
 
 
 def advisory_file(messages: Sequence[dict[str, Any]]) -> bytes:
