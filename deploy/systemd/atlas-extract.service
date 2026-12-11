@@ -1,6 +1,8 @@
 [Unit]
 Description=Open Encounter Atlas extract, keeping each date's advisory files and the tracks around its events
-Wants=network-online.target
+# Every run of extract, nightly or by hand, also starts ra, which waits for
+# extract to finish.
+Wants=network-online.target atlas-ra.service
 # Started by atlas-fetch.service, and run once fetch has finished, whether
 # fetch succeeded or not, so dates fetch recorded on earlier nights still get built.
 After=network-online.target atlas-fetch.service

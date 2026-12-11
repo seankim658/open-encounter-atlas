@@ -14,8 +14,8 @@ SCRATCH_DIR=/var/cache/open-encounter-atlas
 INSTALL_SETTINGS='^(ATLAS_GIT_COMMIT|ATLAS_SCRATCH_DIR|ATLAS_BATCH_LOCK_FILE)='
 SERVICE_USER=atlas
 UNIT_DIR=/etc/systemd/system
-STAGES=(fetch extract)
-UNITS=(atlas-fetch.service atlas-fetch.timer atlas-extract.service)
+STAGES=(fetch extract ra)
+UNITS=(atlas-fetch.service atlas-fetch.timer atlas-extract.service atlas-ra.service)
 TIMERS=(atlas-fetch.timer)
 
 fail() {
