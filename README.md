@@ -41,3 +41,14 @@ uv run --env-file .env atlas-ra --nightly
 ```
 
 With `--nightly`, `atlas-ra` builds the dates of the last 30 whose events are missing or older than their extraction, at most 6 of them, newest first, and `--max-dates` changes the limit. It keeps only events whose first position lies in the region `config/region/` describes.
+
+## Building the basemap
+
+The site's map draws on OpenStreetMap vector tiles the project hosts itself, cut to the region from one of Protomaps' daily builds. `scripts/build_basemap.py` builds them and runs apart from the project with `uv run`. It needs the [pmtiles](https://github.com/protomaps/go-pmtiles) tool on your `PATH`. Protomaps keeps each daily build for about a week, so pick a recent one from [maps.protomaps.com/builds](https://maps.protomaps.com/builds).
+
+```bash
+uv run scripts/build_basemap.py build 20261210 ../basemap-build
+uv run --env-file .env scripts/build_basemap.py upload ../basemap-build
+```
+
+Keep the output folder outside the checkout, since the tiles run to several GB. `build` cuts the tiles up to zoom 13, which `--max-zoom` changes, and writes `basemap.json` beside them, naming the build, the region and the tiles' SHA-256. `upload` sends the tiles to `basemap/` in the public store, then the record, which tells the site which tiles are current. Each build has a file name of its own, so older ones stay in the store until you delete them. The tiles are an ODbL Produced Work of OpenStreetMap, credited as "Protomaps © OpenStreetMap contributors".
