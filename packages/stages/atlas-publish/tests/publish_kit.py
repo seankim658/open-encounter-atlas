@@ -1,0 +1,103 @@
+"""Hand-written advisory events, clips and records for publishing tests."""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
+
+from atlas_parquet.writer import connect, write_rows
+from atlas_records.completions import save_completion_record
+from atlas_records.manifests import save_manifest
+from atlas_schemas.clips import CLIP_COLUMNS, clips_key
+from atlas_schemas.completion import CompletionRecord, release_identity
+from atlas_schemas.manifest import ReleaseAsset, SourceManifest, SourceStatus
+from atlas_schemas.ra_events import RA_EVENT_COLUMNS, ra_events_key
+from atlas_storage.store import ObjectStore
+
+DATE = dt.date(2026, 11, 29)
+MIDNIGHT = 1795910400.0
+EXTRACTED_AT = dt.datetime(2026, 11, 30, 6, 30, tzinfo=dt.UTC)
+EVENTS_BUILT_AT = dt.datetime(2026, 11, 30, 6, 40, tzinfo=dt.UTC)
+RELEASE_TAG = "v2026.11.29-planes-readsb-prod-0"
+
+
+def event_key(address: str, seconds: float = 7114.2) -> str:
+    clock = dt.datetime.fromtimestamp(MIDNIGHT + seconds, dt.UTC)
+    return f"{DATE}:{address}:{clock.strftime('%H:%M:%S')}.{clock.microsecond // 100_000}"
+
+
+def point(address: str, keys: Sequence[str], seconds: float) -> dict[str, object]:
+    """Return one clip point of ADDRESS, SECONDS after midnight, serving the events KEYS."""
+    return {
+        "date": DATE.isoformat(),
+        "address": address,
+        "event_keys": list(keys),
+        "time": MIDNIGHT + seconds,
+        "lat": 35.5,
+        "lon": -81.0,
+        "baro_altitude_ft": 7000,
+        "source_release": RELEASE_TAG,
+    }
+
+
+def track(address: str, keys: Sequence[str], count: int) -> list[dict[str, object]]:
+    """Return COUNT points of ADDRESS a second apart, serving the events KEYS."""
+    return [point(address, keys, 7000.0 + second) for second in range(count)]
+
+
+def write_event_file(path: Path, keys: Iterable[str], scratch: Path) -> None:
+    rows = [{"date": DATE.isoformat(), "event_key": key} for key in keys]
+    with connect(256, scratch / "spill") as connection:
+        write_rows(connection, rows, RA_EVENT_COLUMNS, path)
+
+
+def write_clip_file(path: Path, points: Sequence[Mapping[str, object]], scratch: Path) -> None:
+    with connect(256, scratch / "spill") as connection:
+        write_rows(connection, points, CLIP_COLUMNS, path)
+
+
+def ok_manifest() -> SourceManifest:
+    return SourceManifest(
+        date=DATE,
+        status=SourceStatus.OK,
+        fetched_at=dt.datetime(2026, 11, 30, 6, 0, tzinfo=dt.UTC),
+        allowed_instances=("readsb-prod-0", "readsb-staging-0"),
+        config_sha256="0" * 64,
+        pipeline_version="0.1.0",
+        repository="adsblol/globe_history_2026",
+        release_tag=RELEASE_TAG,
+        instance="readsb-prod-0",
+        assets=(ReleaseAsset(name=f"{RELEASE_TAG}.tar", size=3_300_000_000, sha256=None),),
+    )
+
+
+def save_record(store: ObjectStore, stage: str, completed_at: dt.datetime) -> None:
+    release = release_identity(ok_manifest())
+    assert release is not None
+    record = CompletionRecord(
+        stage=stage,
+        date=DATE,
+        completed_at=completed_at,
+        release=release,
+        config_sha256="c" * 64,
+        pipeline_version="0.1.0",
+    )
+    save_completion_record(store, record)
+
+
+def save_advisory_outputs(
+    store: ObjectStore,
+    keys: Iterable[str],
+    points: Sequence[Mapping[str, object]],
+    scratch: Path,
+) -> None:
+    """Store DATE's manifest, extraction and advisory events as the earlier stages leave them."""
+    scratch.mkdir(parents=True, exist_ok=True)
+    save_manifest(store, ok_manifest())
+    write_clip_file(scratch / "kit-clips.parquet", points, scratch)
+    store.put(clips_key(DATE), (scratch / "kit-clips.parquet").read_bytes())
+    write_event_file(scratch / "kit-events.parquet", keys, scratch)
+    store.put(ra_events_key(DATE), (scratch / "kit-events.parquet").read_bytes())
+    save_record(store, "extract", EXTRACTED_AT)
+    save_record(store, "ra", EVENTS_BUILT_AT)

@@ -1,0 +1,140 @@
+"""Build one date's published files into staging, from the advisory stage's outputs.
+
+A date is published only while its advisory events are current and were
+built after its latest extraction, so the event file and the clip file
+published beside it describe the same events. Both files are stored before
+the completion record, so a date whose files are stored but whose record is
+not still counts as unbuilt.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import resource
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import duckdb
+
+from atlas_parquet.writer import connect
+from atlas_publish.clip_file import ClipFileFacts, check_published_clips, write_published_clips
+from atlas_records.completions import current_record, save_completion_record
+from atlas_records.manifests import load_manifest
+from atlas_schemas.clips import clips_key
+from atlas_schemas.completion import CompletionRecord, ReleaseIdentity, release_identity
+from atlas_schemas.published import FileKind, Layer, published_path, staging_key
+from atlas_schemas.ra_events import ra_events_key
+from atlas_storage.store import ObjectNotFoundError, ObjectStore
+
+STAGE = "publish"
+UPSTREAM = "ra"
+EXTRACTION = "extract"
+
+
+class BuildError(Exception):
+    """A date cannot be published from what its manifest and earlier stages hold."""
+
+
+@dataclass(frozen=True)
+class PublishContext:
+    """What every date of a run is published with."""
+
+    clip_row_group_rows: int
+    config_sha256: str
+    pipeline_version: str
+    memory_limit_mb: int
+
+
+@dataclass(frozen=True)
+class PublishSummary:
+    events: int
+    clips: ClipFileFacts
+    seconds: float
+
+    def describe(self, date: dt.date) -> str:
+        return (
+            f"publish {date}: {self.events} events and {self.clips.rows} clip rows in "
+            f"{self.clips.row_groups} row groups staged, {self.seconds:.0f} s, "
+            f"process peak memory {peak_memory_mb():.0f} MB"
+        )
+
+
+class DateBuilder:
+    """Build dates' published files into staging in the private store."""
+
+    def __init__(self, store: ObjectStore, context: PublishContext) -> None:
+        self._store = store
+        self._context = context
+
+    def build(self, date: dt.date, scratch: Path, completed_at: dt.datetime) -> PublishSummary:
+        started = time.monotonic()
+        release = self._release_for(date)
+        event_file = self._fetch(ra_events_key(date), scratch / "ra_events.parquet")
+        clip_file = self._fetch(clips_key(date), scratch / "clips.parquet")
+        published_clips = scratch / "published-clips.parquet"
+        rows = self._context.clip_row_group_rows
+        with connect(self._context.memory_limit_mb, scratch / "spill") as connection:
+            write_published_clips(connection, (clip_file, event_file), published_clips, rows)
+            facts = check_published_clips(connection, published_clips, rows)
+            events = count_rows(connection, event_file)
+        self._stage(FileKind.CLIPS, date, published_clips)
+        self._stage(FileKind.EVENTS, date, event_file)
+        self._store_record(date, release, completed_at)
+        return PublishSummary(events, facts, time.monotonic() - started)
+
+    def _release_for(self, date: dt.date) -> ReleaseIdentity:
+        manifest = load_manifest(self._store, date)
+        release = release_identity(manifest) if manifest else None
+        if manifest is None or release is None:
+            status = manifest.status.value if manifest else "no manifest"
+            raise BuildError(f"{date} has no ok source manifest to publish from ({status})")
+        events = current_record(self._store, UPSTREAM, manifest)
+        if events is None:
+            raise BuildError(
+                f"{date} has no advisory events of {release.release_tag}, "
+                "the release its manifest names"
+            )
+        extraction = current_record(self._store, EXTRACTION, manifest)
+        if extraction is None or events.completed_at < extraction.completed_at:
+            raise BuildError(
+                f"{date} must have its advisory events built after its latest extraction, "
+                "so its events and clips describe the same events"
+            )
+        return release
+
+    def _fetch(self, key: str, path: Path) -> Path:
+        try:
+            path.write_bytes(self._store.get(key))
+        except ObjectNotFoundError as error:
+            raise BuildError(f"the private store holds no {key}") from error
+        return path
+
+    def _stage(self, kind: FileKind, date: dt.date, path: Path) -> None:
+        key = staging_key(published_path(Layer.RA, kind, date))
+        self._store.put(key, path.read_bytes())
+
+    def _store_record(
+        self, date: dt.date, release: ReleaseIdentity, completed_at: dt.datetime
+    ) -> None:
+        record = CompletionRecord(
+            stage=STAGE,
+            date=date,
+            completed_at=completed_at,
+            release=release,
+            config_sha256=self._context.config_sha256,
+            pipeline_version=self._context.pipeline_version,
+        )
+        save_completion_record(self._store, record)
+
+
+def count_rows(connection: duckdb.DuckDBPyConnection, path: Path) -> int:
+    row = connection.execute("SELECT count(*) FROM read_parquet(?)", [str(path)]).fetchone()
+    return int(row[0]) if row else 0
+
+
+def peak_memory_mb() -> float:
+    """Return the most memory the process has held so far, not only during one date."""
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return (peak if sys.platform == "darwin" else peak * 1024) / 1_000_000

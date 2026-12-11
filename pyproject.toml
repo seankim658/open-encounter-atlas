@@ -76,7 +76,12 @@ known-first-party = ["atlas_*", "checks"]
 python_version = "3.12"
 strict = true
 files = ["packages", "scripts"]
-mypy_path = ["scripts", "packages/stages/atlas-extract/tests", "packages/stages/atlas-ra/tests"]
+mypy_path = [
+    "scripts",
+    "packages/stages/atlas-extract/tests",
+    "packages/stages/atlas-publish/tests",
+    "packages/stages/atlas-ra/tests",
+]
 explicit_package_bases = true
 plugins = ["pydantic.mypy"]
 
@@ -88,7 +93,12 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["packages", "scripts"]
-pythonpath = ["scripts", "packages/stages/atlas-extract/tests", "packages/stages/atlas-ra/tests"]
+pythonpath = [
+    "scripts",
+    "packages/stages/atlas-extract/tests",
+    "packages/stages/atlas-publish/tests",
+    "packages/stages/atlas-ra/tests",
+]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config", "-ra"]
 xfail_strict = true
 filterwarnings = ["error"]

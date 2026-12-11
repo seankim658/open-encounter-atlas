@@ -14,6 +14,7 @@ members = [
     "atlas-fetch",
     "atlas-geometry",
     "atlas-parquet",
+    "atlas-publish",
     "atlas-ra",
     "atlas-records",
     "atlas-runtime",
@@ -190,6 +191,29 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "duckdb", specifier = ">=2.0" }]
+
+[[package]]
+name = "atlas-publish"
+version = "0.1.0"
+source = { editable = "packages/stages/atlas-publish" }
+dependencies = [
+    { name = "atlas-parquet" },
+    { name = "atlas-records" },
+    { name = "atlas-runtime" },
+    { name = "atlas-schemas" },
+    { name = "atlas-storage" },
+    { name = "duckdb" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "atlas-parquet", editable = "packages/shared/atlas-parquet" },
+    { name = "atlas-records", editable = "packages/shared/atlas-records" },
+    { name = "atlas-runtime", editable = "packages/shared/atlas-runtime" },
+    { name = "atlas-schemas", editable = "packages/shared/atlas-schemas" },
+    { name = "atlas-storage", editable = "packages/shared/atlas-storage" },
+    { name = "duckdb", specifier = ">=2.0" },
+]
 
 [[package]]
 name = "atlas-ra"

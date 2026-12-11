@@ -42,6 +42,17 @@ uv run --env-file .env atlas-ra --nightly
 
 With `--nightly`, `atlas-ra` builds the dates of the last 30 whose events are missing or older than their extraction, at most 6 of them, newest first, and `--max-dates` changes the limit. It keeps only events whose first position lies in the region `config/region/` describes.
 
+## Staging published files
+
+`atlas-publish` builds a date's published files from its advisory events and clips, and stores them under `staging/` in the private store. Nothing reaches the public store yet.
+
+```bash
+uv run --env-file .env atlas-publish 2026-11-29
+uv run --env-file .env atlas-publish --nightly
+```
+
+The event file is staged unchanged. The clip file holds one row per point for each event the point serves, only for events the advisory stage kept, sorted by event key, address and time. It is split into row groups of at most `clip_row_group_rows` rows, set in `config/detection.toml`, so a reader can fetch one event's rows without the rest of the day. A date is staged only once its advisory events are built from its latest extraction. With `--nightly`, `atlas-publish` stages the dates of the last 30 whose staged files are missing or older than their advisory events, at most 6 of them, newest first.
+
 ## Building the basemap
 
 The site's map draws on OpenStreetMap vector tiles the project hosts itself, cut to the region from one of Protomaps' daily builds. `scripts/build_basemap.py` builds them and runs apart from the project with `uv run`. It needs the [pmtiles](https://github.com/protomaps/go-pmtiles) tool on your `PATH`. Protomaps keeps each daily build for about a week, so pick a recent one from [maps.protomaps.com/builds](https://maps.protomaps.com/builds).
