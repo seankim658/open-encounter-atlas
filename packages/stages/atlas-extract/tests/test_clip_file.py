@@ -7,10 +7,12 @@ from typing import Any
 import duckdb
 import pytest
 
-from atlas_extract.clip_file import Provenance, connect, write_clip_file
+from atlas_extract.clip_file import write_clip_file
 from atlas_extract.clips import ClipPoint
 from atlas_extract.traces import TrackPoint
+from atlas_parquet.writer import connect
 from atlas_schemas.clips import CLIP_COLUMNS, clips_key
+from atlas_schemas.provenance import Provenance
 
 DATE = dt.date(2026, 11, 29)
 PROVENANCE = Provenance(
@@ -121,47 +123,6 @@ def test_date_without_points_writes_a_file_with_no_rows(
     path = written(connection, [], tmp_path)
     assert rows(path) == []
     assert columns(path) == list(CLIP_COLUMNS)
-
-
-def test_writing_twice_replaces_the_file(
-    connection: duckdb.DuckDBPyConnection, tmp_path: Path
-) -> None:
-    written(connection, [clip("a71aa5", 1.0), clip("a71aa5", 2.0)], tmp_path)
-    assert len(rows(written(connection, [clip("a71aa5", 1.0)], tmp_path))) == 1
-
-
-def test_path_with_a_quote_is_written(
-    connection: duckdb.DuckDBPyConnection, tmp_path: Path
-) -> None:
-    path = tmp_path / "it's" / "clips.parquet"
-    path.parent.mkdir()
-    write_clip_file(connection, [clip("a71aa5", 1.0)], PROVENANCE, path)
-    assert path.exists()
-
-
-def test_connection_caps_memory_and_spills_to_the_scratch_folder(tmp_path: Path) -> None:
-    settings = connect(400, tmp_path / "spill").execute(
-        "SELECT current_setting('memory_limit'), current_setting('temp_directory'), "
-        "current_setting('threads')"
-    )
-    assert settings.fetchall() == [("381.4 MiB", str(tmp_path / "spill"), 1)]
-
-
-def test_staging_file_is_removed(connection: duckdb.DuckDBPyConnection, tmp_path: Path) -> None:
-    written(connection, [clip("a71aa5", 1.0)], tmp_path)
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["clips.parquet"]
-
-
-def test_large_clip_file_is_split_into_row_groups(
-    connection: duckdb.DuckDBPyConnection, tmp_path: Path
-) -> None:
-    points = [clip("a71aa5", float(second)) for second in range(45_000)]
-    path = written(connection, points, tmp_path)
-    groups = duckdb.execute(
-        "SELECT DISTINCT row_group_id FROM parquet_metadata(?)", [str(path)]
-    ).fetchall()
-    assert len(groups) == 3
-    assert duckdb.read_parquet(str(path)).aggregate("count(*)").fetchall() == [(45_000,)]
 
 
 def test_clip_file_key_names_the_date() -> None:

@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
     "atlas-advisory",
     "atlas-geometry",
+    "atlas-parquet",
     "atlas-records",
     "atlas-runtime",
     "atlas-schemas",
@@ -24,6 +25,7 @@ build-backend = "uv_build"
 [tool.uv.sources]
 atlas-advisory = { workspace = true }
 atlas-geometry = { workspace = true }
+atlas-parquet = { workspace = true }
 atlas-records = { workspace = true }
 atlas-runtime = { workspace = true }
 atlas-schemas = { workspace = true }

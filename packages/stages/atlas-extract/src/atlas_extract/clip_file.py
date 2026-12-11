@@ -1,52 +1,21 @@
-"""Write a date's clipped track points to a Parquet file with DuckDB.
+"""Write a date's clipped track points to a Parquet file.
 
 Rows are sorted by aircraft and time, which keeps the file small and lets a
 reader take one aircraft's points in order. Every row also names the
 release, config and code it came from.
-
-The points pass to DuckDB through a JSON-lines scratch file. Handing DuckDB
-the same points as Python lists took about four times the memory, and the
-stage shares a small host. One thread and row groups of ROW_GROUP_ROWS rows
-keep DuckDB's own buffers small for the same reason.
 """
 
 from __future__ import annotations
 
-import datetime as dt
-import json
 from collections.abc import Sequence
-from dataclasses import dataclass
 from pathlib import Path
 
 import duckdb
 
 from atlas_extract.clips import ClipPoint
+from atlas_parquet.writer import write_rows
 from atlas_schemas.clips import CLIP_COLUMNS
-
-ROW_GROUP_ROWS = 20_000
-
-
-@dataclass(frozen=True)
-class Provenance:
-    """What every row of a date's outputs was built from."""
-
-    date: dt.date
-    repository: str
-    release_tag: str
-    config_sha256: str
-    pipeline_version: str
-
-
-def connect(memory_limit_mb: int, spill_dir: Path) -> duckdb.DuckDBPyConnection:
-    """Open an in-memory DuckDB on one thread that spills to SPILL_DIR past MEMORY_LIMIT_MB."""
-    return duckdb.connect(
-        ":memory:",
-        config={
-            "memory_limit": f"{memory_limit_mb}MB",
-            "temp_directory": str(spill_dir),
-            "threads": 1,
-        },
-    )
+from atlas_schemas.provenance import Provenance
 
 
 def write_clip_file(
@@ -55,23 +24,10 @@ def write_clip_file(
     provenance: Provenance,
     path: Path,
 ) -> None:
-    """Write POINTS to PATH as zstd-compressed Parquet, a file with no rows when POINTS is empty."""
-    staged = path.with_name(path.name + ".jsonl")
-    try:
-        write_json_lines(points, provenance, staged)
-        relation = connection.read_json(
-            str(staged), columns=dict(CLIP_COLUMNS), format="newline_delimited"
-        )
-        relation.write_parquet(str(path), compression="zstd", row_group_size=ROW_GROUP_ROWS)
-    finally:
-        staged.unlink(missing_ok=True)
-
-
-def write_json_lines(points: Sequence[ClipPoint], provenance: Provenance, path: Path) -> None:
+    """Write POINTS to PATH, a file with no rows when POINTS is empty."""
     ordered = sorted(points, key=lambda clip: (clip.point.address, clip.point.time))
-    with path.open("w", encoding="utf-8") as staged:
-        for clip in ordered:
-            staged.write(json.dumps(clip_row(clip, provenance)) + "\n")
+    rows = (clip_row(clip, provenance) for clip in ordered)
+    write_rows(connection, rows, CLIP_COLUMNS, path)
 
 
 def clip_row(clip: ClipPoint, provenance: Provenance) -> dict[str, object]:
@@ -90,8 +46,5 @@ def clip_row(clip: ClipPoint, provenance: Provenance) -> dict[str, object]:
         "track_deg": point.track_deg,
         "baro_rate_fpm": point.baro_rate,
         "position_source": point.source,
-        "source_repository": provenance.repository,
-        "source_release": provenance.release_tag,
-        "config_sha256": provenance.config_sha256,
-        "pipeline_version": provenance.pipeline_version,
+        **provenance.columns(),
     }

@@ -1,0 +1,15 @@
+[project]
+name = "atlas-parquet"
+version = "0.1.0"
+description = "Write stage outputs to Parquet with DuckDB in little memory"
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb>=2.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.atlas]
+layer = "shared"

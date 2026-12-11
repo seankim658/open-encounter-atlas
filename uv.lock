@@ -13,6 +13,7 @@ members = [
     "atlas-extract",
     "atlas-fetch",
     "atlas-geometry",
+    "atlas-parquet",
     "atlas-ra",
     "atlas-records",
     "atlas-runtime",
@@ -129,6 +130,7 @@ source = { editable = "packages/stages/atlas-extract" }
 dependencies = [
     { name = "atlas-advisory" },
     { name = "atlas-geometry" },
+    { name = "atlas-parquet" },
     { name = "atlas-records" },
     { name = "atlas-runtime" },
     { name = "atlas-schemas" },
@@ -141,6 +143,7 @@ dependencies = [
 requires-dist = [
     { name = "atlas-advisory", editable = "packages/shared/atlas-advisory" },
     { name = "atlas-geometry", editable = "packages/shared/atlas-geometry" },
+    { name = "atlas-parquet", editable = "packages/shared/atlas-parquet" },
     { name = "atlas-records", editable = "packages/shared/atlas-records" },
     { name = "atlas-runtime", editable = "packages/shared/atlas-runtime" },
     { name = "atlas-schemas", editable = "packages/shared/atlas-schemas" },
@@ -176,6 +179,17 @@ requires-dist = [
 name = "atlas-geometry"
 version = "0.1.0"
 source = { editable = "packages/shared/atlas-geometry" }
+
+[[package]]
+name = "atlas-parquet"
+version = "0.1.0"
+source = { editable = "packages/shared/atlas-parquet" }
+dependencies = [
+    { name = "duckdb" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "duckdb", specifier = ">=2.0" }]
 
 [[package]]
 name = "atlas-ra"

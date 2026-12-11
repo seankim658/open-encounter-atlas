@@ -22,15 +22,17 @@ from pathlib import Path, PurePosixPath
 
 from atlas_advisory.events import group_events
 from atlas_advisory.messages import parse_advisory_file
-from atlas_extract.clip_file import Provenance, connect, write_clip_file
+from atlas_extract.clip_file import write_clip_file
 from atlas_extract.clips import ClipPlan, ClipPoint, clip_track
 from atlas_extract.release import PartSource, ReleaseFile, open_release
 from atlas_extract.traces import parse_trace_file
+from atlas_parquet.writer import connect
 from atlas_records.completions import save_completion_record
 from atlas_records.manifests import load_manifest
 from atlas_schemas.clips import clips_key
 from atlas_schemas.completion import CompletionRecord, ReleaseIdentity, release_identity
 from atlas_schemas.config import AdvisoryConfig
+from atlas_schemas.provenance import Provenance
 from atlas_schemas.raw_advisories import raw_advisory_key
 from atlas_storage.store import ObjectStore
 
