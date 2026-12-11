@@ -106,3 +106,45 @@ def test_an_interrupted_run_reports_failure_and_stops(harness: Harness) -> None:
         "fetch stopped before finishing: KeyboardInterrupt()",
     )
     assert not (harness.settings.scratch_root / "fetch" / "2026-11-29").exists()
+
+
+def test_finishing_runs_once_after_the_dates_under_the_lock(harness: Harness) -> None:
+    order: list[str] = []
+
+    def finish() -> None:
+        lock_file = harness.settings.lock_file
+        assert lock_file is not None
+        with lock_file.open("a") as handle, pytest.raises(BlockingIOError):
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        order.append("finish")
+
+    def process(date: dt.date, scratch: Path) -> None:
+        order.append(date.isoformat())
+
+    assert harness.runner.run("publish", DATES, process, finish) == 0
+    assert order == ["2026-11-29", "2026-11-30", "2026-12-01", "finish"]
+    assert harness.recorder.pings[-1] == ("/success", "publish: 3 dates run, 0 failed")
+
+
+def test_finishing_runs_when_no_date_is_due(harness: Harness) -> None:
+    finished: list[bool] = []
+    assert (
+        harness.runner.run("publish", [], lambda date, scratch: None, lambda: finished.append(True))
+        == 0
+    )
+    assert finished == [True]
+
+
+def test_a_failed_finish_is_reported_without_counting_as_a_date(
+    harness: Harness, caplog: pytest.LogCaptureFixture
+) -> None:
+    def finish() -> None:
+        raise OSError("public store did not answer")
+
+    with caplog.at_level(logging.ERROR):
+        assert harness.runner.run("publish", DATES, lambda date, scratch: None, finish) == 1
+    assert "publish finishing failed" in caplog.text
+    assert harness.recorder.pings[-1] == (
+        "/fail",
+        "publish: 3 dates run, 0 failed\nfinishing failed: OSError: public store did not answer",
+    )

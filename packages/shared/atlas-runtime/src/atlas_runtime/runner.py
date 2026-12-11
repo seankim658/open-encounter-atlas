@@ -18,11 +18,14 @@ from atlas_runtime.settings import RuntimeSettings
 logger = logging.getLogger(__name__)
 
 DateProcessor = Callable[[dt.date, Path], None]
+Finisher = Callable[[], None]
 
 
 @dataclass(frozen=True)
-class DateFailure:
-    date: dt.date
+class Failure:
+    """A date, or the finishing step, that raised, and why."""
+
+    subject: str
     reason: str
 
 
@@ -30,8 +33,10 @@ class StageRunner:
     """Run a stage's work for each date, at low priority and under the batch lock.
 
     Each date gets its own scratch folder. A date that raises is logged with
-    its traceback and recorded, and the rest still run. The run is reported
-    to Healthchecks.io as a success only when every date succeeded.
+    its traceback and recorded, and the rest still run. A finishing step,
+    when given, runs once after the dates, still under the lock, and its
+    failure is recorded the same way. The run is reported to Healthchecks.io
+    as a success only when every date and the finishing step succeeded.
     """
 
     def __init__(
@@ -44,13 +49,21 @@ class StageRunner:
         self._monitor = monitor
         self._lower_priority = lower_priority
 
-    def run(self, stage: str, dates: Sequence[dt.date], process: DateProcessor) -> int:
-        """Return 0 when every date succeeded and 1 when any failed."""
+    def run(
+        self,
+        stage: str,
+        dates: Sequence[dt.date],
+        process: DateProcessor,
+        finish: Finisher | None = None,
+    ) -> int:
+        """Return 0 when every date and FINISH succeeded and 1 when any failed."""
         self._lower_priority()
         with batch_lock(self._settings.lock_file):
             self._monitor.start()
             try:
                 failures = self._run_each(stage, dates, process)
+                if finish is not None:
+                    failures += run_finish(stage, finish)
             except BaseException as error:
                 self._monitor.fail(f"{stage} stopped before finishing: {error!r}")
                 raise
@@ -64,7 +77,7 @@ class StageRunner:
 
     def _run_each(
         self, stage: str, dates: Sequence[dt.date], process: DateProcessor
-    ) -> list[DateFailure]:
+    ) -> list[Failure]:
         failures = []
         for date in dates:
             started = time.monotonic()
@@ -73,15 +86,30 @@ class StageRunner:
                     process(date, scratch)
             except Exception as error:
                 logger.exception("%s %s failed", stage, date)
-                failures.append(DateFailure(date, f"{type(error).__name__}: {error}"))
+                failures.append(Failure(date.isoformat(), describe_error(error)))
                 continue
             logger.info("%s %s done in %.1f s", stage, date, time.monotonic() - started)
         return failures
 
 
-def summarize(stage: str, count: int, failures: list[DateFailure]) -> str:
-    lines = [f"{stage}: {count} dates run, {len(failures)} failed"]
-    lines += [f"{failure.date} failed: {failure.reason}" for failure in failures]
+def run_finish(stage: str, finish: Finisher) -> list[Failure]:
+    try:
+        finish()
+    except Exception as error:
+        logger.exception("%s finishing failed", stage)
+        return [Failure("finishing", describe_error(error))]
+    return []
+
+
+def describe_error(error: Exception) -> str:
+    return f"{type(error).__name__}: {error}"
+
+
+def summarize(stage: str, count: int, failures: list[Failure]) -> str:
+    """Count the dates that failed, and name each date or step that did."""
+    dates_failed = sum(1 for failure in failures if failure.subject != "finishing")
+    lines = [f"{stage}: {count} dates run, {dates_failed} failed"]
+    lines += [f"{failure.subject} failed: {failure.reason}" for failure in failures]
     return "\n".join(lines)
 
 
