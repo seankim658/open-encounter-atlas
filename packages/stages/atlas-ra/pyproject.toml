@@ -8,10 +8,14 @@ dependencies = [
     "atlas-geometry",
     "atlas-parquet",
     "atlas-records",
+    "atlas-runtime",
     "atlas-schemas",
     "atlas-storage",
     "duckdb>=2.0",
 ]
+
+[project.scripts]
+atlas-ra = "atlas_ra.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11,<0.12"]
@@ -22,6 +26,7 @@ atlas-advisory = { workspace = true }
 atlas-geometry = { workspace = true }
 atlas-parquet = { workspace = true }
 atlas-records = { workspace = true }
+atlas-runtime = { workspace = true }
 atlas-schemas = { workspace = true }
 atlas-storage = { workspace = true }
 

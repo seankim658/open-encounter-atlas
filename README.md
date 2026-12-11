@@ -29,3 +29,15 @@ uv run --env-file .env atlas-fetch --nightly
 ```
 
 `--nightly` takes the 7 dates before today in UTC, and any of the 30 before that still missing or failed. A stored manifest only changes when the release upstream calls for it, and `--force` writes a new one anyway. `deploy/README.md` describes the nightly run on a server.
+
+## Building advisory events
+
+`atlas-extract` keeps each date's advisory messages and the track points around its events, and `atlas-ra` turns them into advisory events in `ra_events/{date}.parquet`. Run them in that order, since `atlas-ra` builds a date only once extraction has built it from the release its manifest names.
+
+```bash
+uv run --env-file .env atlas-extract 2026-11-29
+uv run --env-file .env atlas-ra 2026-11-29
+uv run --env-file .env atlas-ra --nightly
+```
+
+With `--nightly`, `atlas-ra` builds the dates of the last 30 whose events are missing or older than their extraction, at most 6 of them, newest first, and `--max-dates` changes the limit. Until the region's boundary file is in place, it keeps events anywhere in the world and logs a warning saying so.
