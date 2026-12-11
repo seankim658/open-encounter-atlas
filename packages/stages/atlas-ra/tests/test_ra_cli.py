@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from ra_event_kit import DATE, charlotte_points, real_advisory_file, save_extraction
 
+from atlas_geometry.region import RegionError
 from atlas_ra.cli import Services, parse_arguments, run
 from atlas_records.completions import load_completion_record, save_completion_record
 from atlas_storage.local import LocalStore
@@ -57,14 +58,28 @@ def test_named_date_is_built_and_pings_success(harness: Harness) -> None:
     assert harness.pings[-1] == (RA_URL, "ra: 1 dates run, 0 failed")
 
 
-def test_run_logs_each_date_and_that_no_region_is_set(
+def test_run_logs_each_date_with_events_in_the_region(
     harness: Harness, caplog: pytest.LogCaptureFixture
 ) -> None:
     harness.extract()
     with caplog.at_level(logging.INFO):
         harness.run("2026-11-29")
-    assert "no region boundary is set, so events anywhere are kept" in caplog.text
     assert "ra 2026-11-29: 3 of 10 events kept" in caplog.text
+    assert "0 outside the region left out" in caplog.text
+
+
+def test_region_file_that_does_not_match_its_digest_stops_the_run(harness: Harness) -> None:
+    config = harness.root / "config" / "detection.toml"
+    (config.parent / "region").mkdir(parents=True)
+    config.write_bytes(REPOSITORY_CONFIG.read_bytes())
+    (config.parent / "region" / "us48-12nm.geojson").write_text("{}")
+    harness.environment["ATLAS_CONFIG_FILE"] = str(config)
+    harness.extract()
+    with pytest.raises(RegionError, match="but the config names"):
+        harness.run("2026-11-29")
+    assert harness.pings[0][0] == f"{RA_URL}/fail"
+    assert "ra cannot start: the region boundary" in harness.pings[0][1]
+    assert harness.record() is None
 
 
 def test_nightly_run_builds_an_extracted_date_once(harness: Harness) -> None:

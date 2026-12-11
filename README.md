@@ -40,4 +40,4 @@ uv run --env-file .env atlas-ra 2026-11-29
 uv run --env-file .env atlas-ra --nightly
 ```
 
-With `--nightly`, `atlas-ra` builds the dates of the last 30 whose events are missing or older than their extraction, at most 6 of them, newest first, and `--max-dates` changes the limit. Until the region's boundary file is in place, it keeps events anywhere in the world and logs a warning saying so.
+With `--nightly`, `atlas-ra` builds the dates of the last 30 whose events are missing or older than their extraction, at most 6 of them, newest first, and `--max-dates` changes the limit. It keeps only events whose first position lies in the region `config/region/` describes.

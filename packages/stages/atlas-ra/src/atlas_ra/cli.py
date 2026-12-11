@@ -16,6 +16,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from atlas_geometry.region import RegionError, load_region
 from atlas_ra.builder import STAGE, UPSTREAM, DateBuilder, RaContext
 from atlas_records.completions import dates_to_build
 from atlas_runtime.dates import add_date_arguments, dates_from
@@ -35,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 PACKAGE = "atlas-ra"
 DEFAULT_MAX_DATES = 6
-SETUP_ERRORS = (RuntimeSetupError, SchemaError, StorageError)
+SETUP_ERRORS = (RegionError, RuntimeSetupError, SchemaError, StorageError)
 
 
 @dataclass(frozen=True)
@@ -49,11 +50,6 @@ class Services:
 
 def utc_now() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
-
-
-def anywhere(lat: float, lon: float) -> bool:
-    """Keep every position, until the region's boundary file is in place."""
-    return True
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -132,11 +128,12 @@ def make_plan(
 
 def ra_context(settings: RuntimeSettings, environment: Mapping[str, str]) -> RaContext:
     loaded = load_detection_config(settings.config_file)
-    logger.warning("no region boundary is set, so events anywhere are kept")
+    boundary = loaded.config.region
+    region = load_region(boundary.boundary_path(settings.config_file), boundary.boundary_sha256)
     return RaContext(
         advisory=loaded.config.advisory,
         ra=loaded.config.ra,
-        in_region=anywhere,
+        in_region=region.contains,
         config_sha256=loaded.sha256,
         pipeline_version=pipeline_version(PACKAGE, environment),
         memory_limit_mb=settings.memory_limit_mb,
