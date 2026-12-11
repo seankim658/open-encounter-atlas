@@ -4,6 +4,10 @@ A nightly run builds, newest first, the dates of the last 30 whose advisory
 events rest on the release their source manifest names, and whose staged
 files are missing, rest on another release or are older than those events,
 at most --max-dates of them.
+
+Every run then rebuilds the staging index and copies the layers
+ATLAS_PUBLISH_RELEASED_LAYERS names to the public store, even when no date
+was due, so releasing a layer takes effect on the next run.
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from atlas_publish.builder import STAGE, UPSTREAM, DateBuilder, PublishContext
+from atlas_publish.release import Finisher, ReleaseSettingsError, released_layers
 from atlas_records.completions import dates_to_build
 from atlas_runtime.dates import add_date_arguments, dates_from
 from atlas_runtime.errors import RuntimeSetupError
@@ -35,7 +40,8 @@ logger = logging.getLogger(__name__)
 
 PACKAGE = "atlas-publish"
 DEFAULT_MAX_DATES = 6
-SETUP_ERRORS = (RuntimeSetupError, SchemaError, StorageError)
+SETUP_ERRORS = (RuntimeSetupError, SchemaError, StorageError, ReleaseSettingsError)
+RELEASED_LAYERS = "ATLAS_PUBLISH_RELEASED_LAYERS"
 
 
 @dataclass(frozen=True)
@@ -91,6 +97,7 @@ class Plan:
 
     settings: RuntimeSettings
     builder: DateBuilder
+    finisher: Finisher
     dates: list[dt.date]
 
 
@@ -107,8 +114,12 @@ def run(arguments: argparse.Namespace, environment: Mapping[str, str], services:
         summary = plan.builder.build(date, scratch, services.now())
         logger.info("%s", summary.describe(date))
 
+    def finish() -> None:
+        summary = plan.finisher.finish(services.now())
+        logger.info("%s", summary.describe())
+
     runner = StageRunner(plan.settings, monitor, services.lower_priority)
-    return runner.run(STAGE, plan.dates, process)
+    return runner.run(STAGE, plan.dates, process, finish)
 
 
 def make_plan(
@@ -117,12 +128,13 @@ def make_plan(
     settings = runtime_settings(STAGE, environment)
     store = open_storage(settings_from_environment(environment))
     builder = DateBuilder(store, publish_context(settings, environment))
+    finisher = Finisher(store, released_layers(environment.get(RELEASED_LAYERS, "")))
     if arguments.nightly:
         due = dates_to_build(store, STAGE, services.now().date(), after=UPSTREAM)
         dates = limit_dates(due, arguments.max_dates or DEFAULT_MAX_DATES)
     else:
         dates = dates_from(arguments)
-    return Plan(settings, builder, dates)
+    return Plan(settings, builder, finisher, dates)
 
 
 def publish_context(settings: RuntimeSettings, environment: Mapping[str, str]) -> PublishContext:

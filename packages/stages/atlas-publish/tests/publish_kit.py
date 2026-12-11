@@ -101,3 +101,20 @@ def save_advisory_outputs(
     store.put(ra_events_key(DATE), (scratch / "kit-events.parquet").read_bytes())
     save_record(store, "extract", EXTRACTED_AT)
     save_record(store, "ra", EVENTS_BUILT_AT)
+
+
+def save_gap_manifest(store: ObjectStore, date: dt.date, status: SourceStatus) -> None:
+    """Store a missing or failed manifest for DATE, as fetch records a date it cannot use."""
+    error = "no usable release" if status is SourceStatus.FAILED else None
+    manifest = ok_manifest().model_copy(
+        update={
+            "date": date,
+            "status": status,
+            "repository": None,
+            "release_tag": None,
+            "instance": None,
+            "assets": (),
+            "error": error,
+        }
+    )
+    save_manifest(store, SourceManifest.model_validate(manifest.model_dump()))

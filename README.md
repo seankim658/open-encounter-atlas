@@ -53,6 +53,14 @@ uv run --env-file .env atlas-publish --nightly
 
 The event file is staged unchanged. The clip file holds one row per point for each event the point serves, only for events the advisory stage kept, sorted by event key, address and time. It is split into row groups of at most `clip_row_group_rows` rows, set in `config/detection.toml`, so a reader can fetch one event's rows without the rest of the day. A date is staged only once its advisory events are built from its latest extraction. With `--nightly`, `atlas-publish` stages the dates of the last 30 whose staged files are missing or older than their advisory events, at most 6 of them, newest first.
 
+Every run then rewrites `staging/index.json`, which lists each staged date with its files' row counts, sizes and SHA-256, and each date whose source is missing or failed with no files. Nothing reaches the public store until a layer is released. To release one, after its replay review, name it in `ATLAS_PUBLISH_RELEASED_LAYERS`:
+
+```bash
+ATLAS_PUBLISH_RELEASED_LAYERS=ra
+```
+
+From the next run on, every staged date of that layer that the public index does not list as it is gets copied to the public store, then `index.json` there is rewritten. A run copies a released layer even when no date is due, so the setting takes effect on the next nightly run.
+
 ## Building the basemap
 
 The site's map draws on OpenStreetMap vector tiles the project hosts itself, cut to the region from one of Protomaps' daily builds. `scripts/build_basemap.py` builds them and runs apart from the project with `uv run`. It needs the [pmtiles](https://github.com/protomaps/go-pmtiles) tool on your `PATH`. Protomaps keeps each daily build for about a week, so pick a recent one from [maps.protomaps.com/builds](https://maps.protomaps.com/builds).

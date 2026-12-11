@@ -8,6 +8,7 @@ import pytest
 from publish_kit import DATE, event_key, point, save_advisory_outputs, save_record
 
 from atlas_publish.cli import Services, parse_arguments, run
+from atlas_publish.release import ReleaseSettingsError
 from atlas_records.completions import load_completion_record
 from atlas_storage.local import LocalStore
 
@@ -98,3 +99,26 @@ def test_a_date_that_cannot_be_published_fails_the_run(harness: Harness) -> None
     url, body = harness.pings[-1]
     assert url == f"{PUBLISH_URL}/fail"
     assert body.startswith("publish: 1 dates run, 1 failed")
+
+
+def test_a_released_layer_reaches_the_public_store(harness: Harness) -> None:
+    harness.save_outputs()
+    harness.environment["ATLAS_PUBLISH_RELEASED_LAYERS"] = "ra"
+    assert harness.run("2026-11-29") == 0
+    assert (harness.root / "public" / "index.json").exists()
+    assert (harness.root / "public" / "ra" / "clips" / "2026-11-29.parquet").exists()
+
+
+def test_a_nightly_run_with_no_due_date_still_releases(harness: Harness) -> None:
+    harness.save_outputs()
+    harness.run("--nightly")
+    harness.environment["ATLAS_PUBLISH_RELEASED_LAYERS"] = "ra"
+    assert harness.run("--nightly") == 0
+    assert (harness.root / "public" / "ra" / "events" / "2026-11-29.parquet").exists()
+
+
+def test_an_unknown_released_layer_stops_the_run(harness: Harness) -> None:
+    harness.environment["ATLAS_PUBLISH_RELEASED_LAYERS"] = "approaches"
+    with pytest.raises(ReleaseSettingsError):
+        harness.run("--nightly")
+    assert harness.pings[-1][0] == f"{PUBLISH_URL}/fail"

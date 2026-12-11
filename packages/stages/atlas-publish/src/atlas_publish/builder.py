@@ -2,14 +2,15 @@
 
 A date is published only while its advisory events are current and were
 built after its latest extraction, so the event file and the clip file
-published beside it describe the same events. Both files are stored before
-the completion record, so a date whose files are stored but whose record is
-not still counts as unbuilt.
+published beside it describe the same events. Both files are stored, then
+the date's entry naming them, then the completion record, so a date whose
+files are stored but whose record is not still counts as unbuilt.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import resource
 import sys
 import time
@@ -24,6 +25,8 @@ from atlas_records.completions import current_record, save_completion_record
 from atlas_records.manifests import load_manifest
 from atlas_schemas.clips import clips_key
 from atlas_schemas.completion import CompletionRecord, ReleaseIdentity, release_identity
+from atlas_schemas.manifest import SourceStatus
+from atlas_schemas.publish_index import DateEntry, PublishedFile, date_entry_key
 from atlas_schemas.published import FileKind, Layer, published_path, staging_key
 from atlas_schemas.ra_events import ra_events_key
 from atlas_storage.store import ObjectNotFoundError, ObjectStore
@@ -79,8 +82,11 @@ class DateBuilder:
             write_published_clips(connection, (clip_file, event_file), published_clips, rows)
             facts = check_published_clips(connection, published_clips, rows)
             events = count_rows(connection, event_file)
-        self._stage(FileKind.CLIPS, date, published_clips)
-        self._stage(FileKind.EVENTS, date, event_file)
+        files = (
+            self._stage(FileKind.EVENTS, date, event_file, events),
+            self._stage(FileKind.CLIPS, date, published_clips, facts.rows),
+        )
+        self._store_entry(date, release, files)
         self._store_record(date, release, completed_at)
         return PublishSummary(events, facts, time.monotonic() - started)
 
@@ -111,9 +117,27 @@ class DateBuilder:
             raise BuildError(f"the private store holds no {key}") from error
         return path
 
-    def _stage(self, kind: FileKind, date: dt.date, path: Path) -> None:
-        key = staging_key(published_path(Layer.RA, kind, date))
-        self._store.put(key, path.read_bytes())
+    def _stage(self, kind: FileKind, date: dt.date, path: Path, rows: int) -> PublishedFile:
+        published = published_path(Layer.RA, kind, date)
+        data = path.read_bytes()
+        self._store.put(staging_key(published), data)
+        sha256 = hashlib.sha256(data).hexdigest()
+        return PublishedFile(kind=kind, path=published, rows=rows, bytes=len(data), sha256=sha256)
+
+    def _store_entry(
+        self, date: dt.date, release: ReleaseIdentity, files: tuple[PublishedFile, ...]
+    ) -> None:
+        entry = DateEntry(
+            date=date,
+            layer=Layer.RA,
+            source_status=SourceStatus.OK,
+            source_repository=release.repository,
+            source_release=release.release_tag,
+            config_sha256=self._context.config_sha256,
+            pipeline_version=self._context.pipeline_version,
+            files=files,
+        )
+        self._store.put(date_entry_key(Layer.RA, date), entry.to_json())
 
     def _store_record(
         self, date: dt.date, release: ReleaseIdentity, completed_at: dt.datetime
