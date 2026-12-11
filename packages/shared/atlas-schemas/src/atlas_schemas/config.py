@@ -19,6 +19,8 @@ from atlas_schemas.manifest import Sha256Hex
 
 INSTANCE_NAME = re.compile(r"^readsb-[a-z0-9]+-[0-9]+$")
 REQUIRED_INSTANCES = ("readsb-prod-0", "readsb-staging-0")
+ROW_GROUP_STEP = 2048
+"""DuckDB rounds a Parquet row group's size up to a multiple of this many rows."""
 
 
 class ConfigError(SchemaError):
@@ -80,6 +82,26 @@ class RegionConfig(BaseModel):
         return config_file.parent / self.boundary_file
 
 
+class PublishConfig(BaseModel):
+    """How published files are laid out, so a reader can fetch one event's rows alone.
+
+    CLIP_ROW_GROUP_ROWS is the most rows a published clip file's row group
+    holds. It must be a multiple of ROW_GROUP_STEP, since DuckDB would round
+    any other size up and the limit would not hold.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    clip_row_group_rows: int = Field(gt=0)
+
+    @field_validator("clip_row_group_rows")
+    @classmethod
+    def _check_row_group_rows(cls, rows: int) -> int:
+        if rows % ROW_GROUP_STEP:
+            raise ValueError(f"must be a multiple of {ROW_GROUP_STEP}, got {rows}")
+        return rows
+
+
 class DetectionConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -87,6 +109,7 @@ class DetectionConfig(BaseModel):
     advisory: AdvisoryConfig
     ra: RaConfig
     region: RegionConfig
+    publish: PublishConfig
 
 
 @dataclass(frozen=True)

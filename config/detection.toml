@@ -52,3 +52,11 @@ rate_tolerance_seconds = 5
 # config/region/README.md says how the boundary was built.
 boundary_file = "region/us48-12nm.geojson"
 boundary_sha256 = "29373f12816a465916a30545bac3817c2897d392f07ff259379dd25a851bee19"
+
+[publish]
+# Published clip files are sorted by event and split into row groups of at
+# most this many rows, so a reader fetches one event's rows without the rest
+# of the day. Smaller groups mean less to fetch per event and a longer index
+# at the end of the file. DuckDB rounds row groups up to a multiple of 2048,
+# so the value must be one.
+clip_row_group_rows = 4096

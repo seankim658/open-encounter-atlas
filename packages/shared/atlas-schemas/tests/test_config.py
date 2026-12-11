@@ -30,6 +30,9 @@ rate_tolerance_seconds = 5
 [region]
 boundary_file = "region/us48-12nm.geojson"
 boundary_sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+[publish]
+clip_row_group_rows = 4096
 """
 
 
@@ -42,6 +45,7 @@ def test_repository_config_loads() -> None:
     ra = loaded.config.ra
     assert (ra.pair_window_seconds, ra.cpa_step_seconds, ra.cpa_max_gap_seconds) == (120, 1, 30)
     assert (ra.rate_offset_seconds, ra.rate_tolerance_seconds) == (15, 5)
+    assert loaded.config.publish.clip_row_group_rows == 4096
 
 
 def test_repository_config_names_its_region_file_and_digest() -> None:
@@ -152,7 +156,7 @@ def test_region_digest_must_be_sha256_hex() -> None:
 
 
 def test_missing_region_section_is_refused() -> None:
-    raw = VALID.split(b"[region]")[0]
+    raw = VALID.split(b"[region]")[0] + b"[publish]" + VALID.split(b"[publish]")[1]
     with pytest.raises(ConfigError, match=re.escape("detection.toml: region: Field required")):
         parse_detection_config(raw, "detection.toml")
 
@@ -166,6 +170,33 @@ def test_missing_ra_section_is_refused() -> None:
 def test_missing_advisory_section_is_refused() -> None:
     raw = VALID.split(b"[advisory]")[0] + b"[ra]" + VALID.split(b"[ra]")[1]
     with pytest.raises(ConfigError, match=re.escape("detection.toml: advisory: Field required")):
+        parse_detection_config(raw, "detection.toml")
+
+
+def test_missing_publish_section_is_refused() -> None:
+    raw = VALID.split(b"[publish]")[0]
+    with pytest.raises(ConfigError, match=re.escape("detection.toml: publish: Field required")):
+        parse_detection_config(raw, "detection.toml")
+
+
+@pytest.mark.parametrize("rows", [2048, 4096, 20480])
+def test_clip_row_group_rows_may_be_any_multiple_of_2048(rows: int) -> None:
+    raw = VALID.replace(b"clip_row_group_rows = 4096", f"clip_row_group_rows = {rows}".encode())
+    assert parse_detection_config(raw, "a").config.publish.clip_row_group_rows == rows
+
+
+def test_clip_row_group_rows_off_the_2048_step_is_refused() -> None:
+    raw = VALID.replace(b"clip_row_group_rows = 4096", b"clip_row_group_rows = 4000")
+    expected = "publish.clip_row_group_rows: Value error, must be a multiple of 2048, got 4000"
+    with pytest.raises(ConfigError, match=re.escape(expected)):
+        parse_detection_config(raw, "detection.toml")
+
+
+@pytest.mark.parametrize("value", [b"0", b"-2048"])
+def test_clip_row_group_rows_must_be_positive(value: bytes) -> None:
+    raw = VALID.replace(b"clip_row_group_rows = 4096", b"clip_row_group_rows = " + value)
+    expected = "publish.clip_row_group_rows: Input should be greater than 0"
+    with pytest.raises(ConfigError, match=re.escape(expected)):
         parse_detection_config(raw, "detection.toml")
 
 
