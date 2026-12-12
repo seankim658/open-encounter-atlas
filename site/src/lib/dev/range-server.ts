@@ -3,7 +3,8 @@
  *
  * Files are served with byte ranges, strong ETags, If-Match and open
  * cross-origin reads, so the site reads from it exactly as it reads from the
- * data domain. Every request is recorded, so a test can check which bytes a
+ * data domain. It serves the site's tests and a local copy of staging during
+ * development. Every request is recorded, so a test can check which bytes a
  * reader fetched.
  */
 
@@ -40,8 +41,8 @@ const CORS_HEADERS = {
 	'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges, ETag'
 };
 
-/** Serve the files under ROOT on a free local port. */
-export async function startRangeServer(root: string): Promise<RangeServer> {
+/** Serve the files under ROOT on PORT of this machine, or on a free port when PORT is 0. */
+export async function startRangeServer(root: string, port = 0): Promise<RangeServer> {
 	const requests: ServedRequest[] = [];
 	const server = createServer((request, response) => {
 		void answer(path.resolve(root), request).then((reply) => {
@@ -55,10 +56,16 @@ export async function startRangeServer(root: string): Promise<RangeServer> {
 			});
 		});
 	});
-	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-	const { port } = server.address() as AddressInfo;
+	await new Promise<void>((resolve, reject) => {
+		server.once('error', reject);
+		server.listen(port, '127.0.0.1', () => {
+			server.off('error', reject);
+			resolve();
+		});
+	});
+	const address = server.address() as AddressInfo;
 	return {
-		url: new URL(`http://127.0.0.1:${String(port)}/`),
+		url: new URL(`http://127.0.0.1:${String(address.port)}/`),
 		requests,
 		close: () =>
 			new Promise<void>((resolve, reject) => {

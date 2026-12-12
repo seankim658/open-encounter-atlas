@@ -10,7 +10,7 @@ import path from 'node:path';
 import { parquetMetadata } from 'hyparquet';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PUBLISHED_FIXTURES, readFixtureIndex } from '#lib/testing/fixtures.js';
-import { startRangeServer, type RangeServer } from '#lib/testing/range-server.js';
+import { startRangeServer, type RangeServer } from '#lib/dev/range-server.js';
 import { FileChangedError, PublishedDataError } from './errors';
 import type { Fetcher } from './fetch-file';
 import { PublishedData } from './published-data';

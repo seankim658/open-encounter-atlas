@@ -1,10 +1,13 @@
 import tailwindcss from '@tailwindcss/vite';
+import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { localData, localDataSettings } from './src/lib/dev/local-data.ts';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
 	plugins: [
+		localData(localDataSettings(loadEnv(mode, import.meta.dirname, 'ATLAS_'), import.meta.dirname)),
 		tailwindcss(),
 		sveltekit({
 			compilerOptions: {
@@ -29,4 +32,4 @@ export default defineConfig({
 			}
 		]
 	}
-});
+}));
