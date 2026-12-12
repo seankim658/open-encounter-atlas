@@ -66,10 +66,11 @@ export function parseDetectionConfig(bytes: ArrayBuffer, path: string): Detectio
 export async function fetchDetectionConfig(
 	fetcher: Fetcher,
 	base: URL,
-	sha256: string
+	sha256: string,
+	init?: RequestInit
 ): Promise<DetectionConfig> {
 	const path = detectionConfigPath(sha256);
-	const bytes = await fetchWithSha256(fetcher, dataFileUrl(base, path), sha256);
+	const bytes = await fetchWithSha256(fetcher, dataFileUrl(base, path), sha256, init);
 	return parseDetectionConfig(bytes, path);
 }
 

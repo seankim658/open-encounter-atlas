@@ -48,6 +48,8 @@
 		"vitest": "^5.1.0"
 	},
 	"dependencies": {
+		"hyparquet": "^1.35.1",
+		"hyparquet-compressors": "^1.1.5",
 		"smol-toml": "^1.9.1",
 		"valibot": "^1.6.0"
 	}
