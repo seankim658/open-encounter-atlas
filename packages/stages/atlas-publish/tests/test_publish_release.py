@@ -17,12 +17,19 @@ from publish_kit import (
 )
 
 from atlas_publish.builder import DateBuilder, PublishContext
-from atlas_publish.release import Finisher, ReleaseError, ReleaseSettingsError, released_layers
+from atlas_publish.release import (
+    Finisher,
+    ReleaseError,
+    ReleaseSettingsError,
+    released_layers,
+    serving_headers,
+)
 from atlas_schemas.manifest import SourceStatus
 from atlas_schemas.publish_index import parse_date_entry, parse_index
 from atlas_schemas.published import Layer
 from atlas_storage.local import LocalStore
 from atlas_storage.routing import SplitStore
+from atlas_storage.store import ServingHeaders
 
 CRJ = event_key("a71aa5")
 NOW = dt.datetime(2026, 11, 30, 7, 0, tzinfo=dt.UTC)
@@ -36,11 +43,23 @@ MISSING_DATE = DATE - dt.timedelta(days=1)
 FAILED_DATE = DATE - dt.timedelta(days=2)
 
 
+class HeaderRecorder(LocalStore):
+    """A local store that remembers the headers each put was given."""
+
+    def __init__(self, root: Path) -> None:
+        super().__init__(root)
+        self.headers: dict[str, ServingHeaders | None] = {}
+
+    def put(self, key: str, data: bytes, headers: ServingHeaders | None = None) -> None:
+        self.headers[key] = headers
+        super().put(key, data, headers)
+
+
 class Stores:
     def __init__(self, root: Path) -> None:
         self.root = root
         self.private = LocalStore(root / "private")
-        self.public = LocalStore(root / "public")
+        self.public = HeaderRecorder(root / "public")
         self.store = SplitStore(self.private, self.public)
 
     def stage(self) -> None:
@@ -188,3 +207,32 @@ def test_a_staged_config_that_differs_from_its_name_is_not_released(stores: Stor
     public = stores.public_keys()
     assert f"config/{RA_CONFIG_SHA256}.toml" not in public
     assert "index.json" not in public
+
+
+def test_every_public_file_is_served_with_its_type_and_cache_lifetime(stores: Stores) -> None:
+    stores.stage()
+    stores.finish(frozenset({Layer.RA}))
+    served = {
+        key: (headers.content_type, headers.cache_control) if headers else None
+        for key, headers in stores.public.headers.items()
+    }
+    changing = "public, max-age=300"
+    assert served == {
+        f"config/{PUBLISH_CONFIG_SHA256}.toml": (
+            "text/plain; charset=utf-8",
+            "public, max-age=31536000, immutable",
+        ),
+        f"config/{RA_CONFIG_SHA256}.toml": (
+            "text/plain; charset=utf-8",
+            "public, max-age=31536000, immutable",
+        ),
+        "ra/events/2026-11-29.parquet": ("application/vnd.apache.parquet", changing),
+        "ra/messages/2026-11-29.parquet": ("application/vnd.apache.parquet", changing),
+        "ra/clips/2026-11-29.parquet": ("application/vnd.apache.parquet", changing),
+        "index.json": ("application/json; charset=utf-8", changing),
+    }
+
+
+def test_a_public_file_of_no_known_kind_is_refused() -> None:
+    with pytest.raises(ReleaseError, match=re.escape("public file notes.txt must end in one of")):
+        serving_headers("notes.txt")

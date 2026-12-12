@@ -7,6 +7,11 @@ staged entry differs from the one the public index lists, with every
 staged detection config the public store lacks. The public index is
 written last, so it never names a file that is not there yet. Until a
 layer is released, nothing is written to the public store.
+
+Each public file is served with its content type and a cache lifetime.
+The index and daily files change when a date is rebuilt, so readers keep
+them for minutes and then check their ETag again. A config never changes
+under its SHA-256, so readers keep it for good.
 """
 
 from __future__ import annotations
@@ -27,10 +32,18 @@ from atlas_schemas.publish_index import (
     parse_index,
 )
 from atlas_schemas.published import CONFIG_FOLDER, INDEX_PATH, Layer, public_key, staging_key
-from atlas_storage.store import ObjectNotFoundError, ObjectStore
+from atlas_storage.store import ObjectNotFoundError, ObjectStore, ServingHeaders
 
 ENTRY_FOLDER = "publish/"
 SOURCE_FOLDER = "sources/"
+CHANGING = "public, max-age=300"
+IMMUTABLE = "public, max-age=31536000, immutable"
+SERVING_HEADERS = {
+    ".json": ServingHeaders("application/json; charset=utf-8", CHANGING),
+    ".parquet": ServingHeaders("application/vnd.apache.parquet", CHANGING),
+    ".toml": ServingHeaders("text/plain; charset=utf-8", IMMUTABLE),
+}
+"""The headers each kind of public file is served with, by file name suffix."""
 
 
 class ReleaseSettingsError(Exception):
@@ -112,7 +125,8 @@ class Finisher:
         for entry in changed:
             for published in entry.files:
                 self._copy(published)
-        self._store.put(public_key(INDEX_PATH), make_index(public_entries, now).to_json())
+        index = make_index(public_entries, now).to_json()
+        self._store.put(public_key(INDEX_PATH), index, serving_headers(INDEX_PATH))
         return len(changed)
 
     def _changed(self, staged: list[DateEntry]) -> list[DateEntry]:
@@ -132,7 +146,7 @@ class Finisher:
                 f"staged {published.path} must match the SHA-256 its entry names, "
                 f"{published.sha256}, got {actual}"
             )
-        self._store.put(public_key(published.path), data)
+        self._store.put(public_key(published.path), data, serving_headers(published.path))
 
     def _copy_configs(self) -> None:
         """Copy each staged config the public store lacks, checking it against its name."""
@@ -148,7 +162,7 @@ class Finisher:
                 raise ReleaseError(
                     f"staged {path} must hold bytes with SHA-256 {named}, got {actual}"
                 )
-            self._store.put(public_key(path), data)
+            self._store.put(public_key(path), data, serving_headers(path))
 
     def _public_index(self) -> PublishIndex:
         key = public_key(INDEX_PATH)
@@ -156,6 +170,15 @@ class Finisher:
             return parse_index(self._store.get(key), key)
         except ObjectNotFoundError:
             return PublishIndex(generated_at=dt.datetime.min.replace(tzinfo=dt.UTC), entries=())
+
+
+def serving_headers(path: str) -> ServingHeaders:
+    """Return the headers the public file at PATH is served with, chosen by its suffix."""
+    for suffix, headers in SERVING_HEADERS.items():
+        if path.endswith(suffix):
+            return headers
+    known = ", ".join(SERVING_HEADERS)
+    raise ReleaseError(f"public file {path} must end in one of {known} to be served")
 
 
 def stored_manifest_dates(keys: Iterable[str]) -> list[dt.date]:

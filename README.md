@@ -61,7 +61,7 @@ Every run then rewrites `staging/index.json`, which lists each staged date with 
 ATLAS_PUBLISH_RELEASED_LAYERS=ra
 ```
 
-From the next run on, every staged date of that layer that the public index does not list as it is gets copied to the public store, with every staged config the public store lacks, then `index.json` there is rewritten. A run copies a released layer even when no date is due, so the setting takes effect on the next nightly run.
+From the next run on, every staged date of that layer that the public index does not list as it is gets copied to the public store, with every staged config the public store lacks, then `index.json` there is rewritten. Public files carry their content type and a cache lifetime, five minutes for the index and daily files, which change when a date is rebuilt, and a year for configs, which never change under their SHA-256. A run copies a released layer even when no date is due, so the setting takes effect on the next nightly run.
 
 ## Building the basemap
 
