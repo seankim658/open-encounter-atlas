@@ -5,10 +5,11 @@ reader filtering on one event key finds every point of that event in one
 sorted run. Only points of events the advisory stage kept are published,
 since the private clip file also serves events it left out.
 
-Rows are sorted by event key, address and time, and split into row groups
-of at most a configured size, each recording its smallest and largest event
-key. A reader fetches the file's footer, then only the row groups whose key
-range holds the event it wants.
+Times are published as UTC timestamps. Rows are sorted by event key,
+address and time, and split into row groups of at most a configured size,
+each recording its smallest and largest event key. A reader fetches the
+file's footer, then only the row groups whose key range holds the event it
+wants.
 """
 
 from __future__ import annotations
@@ -31,6 +32,13 @@ class ClipFileFacts:
     row_groups: int
 
 
+PUBLISHED_SOURCES = {
+    "event_key": "served.event_key",
+    "time_utc": "to_timestamp(clips.time)",
+}
+"""The expression each published clip column comes from, where it is not the same column."""
+
+
 def sql_string(path: Path) -> str:
     """Quote PATH as an SQL string literal, for statements that take no parameters."""
     return "'" + str(path).replace("'", "''") + "'"
@@ -44,14 +52,13 @@ def published_clip_query(clip_file: Path, event_file: Path) -> str:
     """
     columns = []
     for name, kind in PUBLISHED_RA_CLIP_COLUMNS:
-        source = "served.event_key" if name == "event_key" else f"clips.{name}"
-        columns.append(f"CAST({source} AS {kind}) AS {name}")
+        columns.append(f"CAST({PUBLISHED_SOURCES.get(name, f'clips.{name}')} AS {kind}) AS {name}")
     return (
         f"SELECT {', '.join(columns)} "  # noqa: S608
         f"FROM read_parquet({sql_string(clip_file)}) AS clips, "
         "unnest(clips.event_keys) AS served(event_key) "
         f"WHERE served.event_key IN (SELECT event_key FROM read_parquet({sql_string(event_file)})) "
-        "ORDER BY event_key, address, time"
+        "ORDER BY event_key, address, time_utc"
     )
 
 

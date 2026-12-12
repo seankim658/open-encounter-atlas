@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 
 import duckdb
@@ -37,8 +38,8 @@ class Publisher:
             sources = (self.clip_file, self.event_file)
             write_published_clips(connection, sources, self.output, row_group_rows)
 
-    def rows(self) -> list[tuple[str, str, float]]:
-        query = "SELECT event_key, address, time FROM read_parquet(?)"
+    def rows(self) -> list[tuple[str, str, dt.datetime]]:
+        query = "SELECT event_key, address, time_utc FROM read_parquet(?)"
         with duckdb.connect() as connection:
             return [tuple(row) for row in connection.execute(query, [str(self.output)]).fetchall()]
 
@@ -85,7 +86,17 @@ def test_columns_are_the_published_clip_columns(publisher: Publisher) -> None:
     query = f"DESCRIBE SELECT * FROM read_parquet('{publisher.output}')"  # noqa: S608
     with duckdb.connect() as connection:
         described = connection.execute(query).fetchall()
-    assert [(row[0], row[1]) for row in described] == list(PUBLISHED_RA_CLIP_COLUMNS)
+    expected = [
+        (name, kind.replace("TIMESTAMPTZ", "TIMESTAMP WITH TIME ZONE"))
+        for name, kind in PUBLISHED_RA_CLIP_COLUMNS
+    ]
+    assert [(row[0], row[1]) for row in described] == expected
+
+
+def test_times_are_published_as_utc_timestamps(publisher: Publisher) -> None:
+    publisher.publish([CRJ], [point("a71aa5", [CRJ], 7114.2)])
+    [(_, _, time)] = publisher.rows()
+    assert time == dt.datetime(2026, 11, 29, 1, 58, 34, 200_000, tzinfo=dt.UTC)
 
 
 def test_a_day_is_split_into_small_row_groups_in_key_order(publisher: Publisher) -> None:

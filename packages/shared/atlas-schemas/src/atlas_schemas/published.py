@@ -46,20 +46,16 @@ def public_key(path: str) -> str:
 
 
 def published_clip_columns() -> tuple[tuple[str, str], ...]:
-    """Return the clip file's columns with its list of event keys replaced by one key.
+    """Return the clip file's columns as published.
 
     A published clip file holds one row per point for each event the point
-    serves, so a reader filtering on one event key finds every point of
-    that event in one sorted run.
+    serves, so its list of event keys becomes one key, and a reader filtering
+    on that key finds every point of the event in one sorted run. Its UNIX
+    time becomes a UTC timestamp, as times are in every other published file.
     """
-    columns = []
-    for name, kind in CLIP_COLUMNS:
-        if name == "event_keys":
-            columns.append(("event_key", "VARCHAR"))
-        else:
-            columns.append((name, kind))
-    return tuple(columns)
+    renamed = {"event_keys": ("event_key", "VARCHAR"), "time": ("time_utc", "TIMESTAMPTZ")}
+    return tuple(renamed.get(name, (name, kind)) for name, kind in CLIP_COLUMNS)
 
 
 PUBLISHED_RA_CLIP_COLUMNS = published_clip_columns()
-"""Each published advisory clip column's name and DuckDB type. TIME is UNIX seconds."""
+"""Each published advisory clip column's name and DuckDB type."""

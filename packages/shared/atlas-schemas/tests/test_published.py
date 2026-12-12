@@ -34,8 +34,16 @@ def test_published_clips_name_one_event_key_per_row() -> None:
     assert dict(PUBLISHED_RA_CLIP_COLUMNS)["event_key"] == "VARCHAR"
 
 
+def test_published_clips_give_time_as_a_utc_timestamp() -> None:
+    columns = dict(PUBLISHED_RA_CLIP_COLUMNS)
+    assert "time" not in columns
+    assert columns["time_utc"] == "TIMESTAMPTZ"
+
+
 def test_published_clips_keep_every_other_clip_column_in_order() -> None:
-    published = [column for column in PUBLISHED_RA_CLIP_COLUMNS if column[0] != "event_key"]
-    private = [column for column in CLIP_COLUMNS if column[0] != "event_keys"]
+    renamed = {"event_key", "time_utc"}
+    published = [column for column in PUBLISHED_RA_CLIP_COLUMNS if column[0] not in renamed]
+    private = [column for column in CLIP_COLUMNS if column[0] not in {"event_keys", "time"}]
     assert published == private
-    assert [name for name, _ in PUBLISHED_RA_CLIP_COLUMNS][:3] == ["date", "address", "event_key"]
+    names = [name for name, _ in PUBLISHED_RA_CLIP_COLUMNS]
+    assert names[:4] == ["date", "address", "event_key", "time_utc"]
