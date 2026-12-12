@@ -92,7 +92,8 @@
 	html {
 		@apply font-sans;
 	}
-	a {
+	/* Text links only: components such as buttons set their own colours. */
+	a:not([data-slot]) {
 		@apply text-primary hover:text-foreground;
 	}
 }

@@ -1,6 +1,10 @@
 # Open Encounter Atlas site
 
-The static website at openencounteratlas.com, built with SvelteKit's static adapter. It reads every value it shows from the published files, at the data address `PUBLIC_DATA_URL` names when the site is built.
+The static website at openencounteratlas.com, built with SvelteKit's static adapter. It reads every value it shows from the published files, at the data address `PUBLIC_DATA_URL` names when the site is built. The build fails without one, so copy `.env.example` to `.env` and set it, or set it in the build's environment.
+
+## Hosting
+
+The published files change every night without a rebuild, so every page renders in the browser, and the build writes one page, `index.html`, that loads the site and shows whichever page its address names. A host must answer every address it has no file for with `index.html`. Cloudflare Pages does so for any site without a top-level `404.html`. Other hosts need a rewrite rule, such as nginx's `try_files $uri /index.html`.
 
 ## Development
 

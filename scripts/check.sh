@@ -316,7 +316,9 @@ site_dependencies() { in_site install --frozen-lockfile; }
 site_lint() { in_site run lint; }
 site_types() { in_site run check; }
 site_tests() { in_site run test; }
-site_build() { in_site run build; }
+# The site is built against one data address, so the build needs one. The
+# check builds against the public data domain unless PUBLIC_DATA_URL names another.
+site_build() { PUBLIC_DATA_URL="${PUBLIC_DATA_URL:-https://data.openencounteratlas.com/}" in_site run build; }
 
 # Only the packages the site ships reach visitors, so build tools are left out.
 site_licenses() {
