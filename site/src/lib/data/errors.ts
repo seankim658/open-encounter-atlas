@@ -4,7 +4,7 @@ export class PublishedDataError extends Error {
 }
 
 /**
- * A fetched file differs from the size or SHA-256 the index lists for it.
+ * A fetched file differs from the size or SHA-256 it must have.
  *
  * The index and the daily files are cached for a few minutes each, so while a
  * date is being rebuilt a reader can get the index of one run and a file of

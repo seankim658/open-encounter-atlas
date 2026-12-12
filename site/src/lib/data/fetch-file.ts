@@ -41,12 +41,25 @@ export async function fetchVerified(
 			`${url.href} must be ${String(expected.bytes)} bytes, as the index lists it, but is ${String(body.byteLength)}`
 		);
 	}
-	const digest = await sha256Hex(body);
-	if (digest !== expected.sha256) {
-		throw new FileChangedError(
-			`${url.href} must have the SHA-256 the index lists, ${expected.sha256}, but has ${digest}`
-		);
-	}
+	await checkSha256(url, body, expected.sha256);
+	return body;
+}
+
+/**
+ * Fetch URL whole, failing unless its bytes have the SHA-256 SHA256.
+ *
+ * For a file named by its own digest, such as a detection config, whose size
+ * the index does not list.
+ */
+export async function fetchWithSha256(
+	fetcher: Fetcher,
+	url: URL,
+	sha256: string,
+	init?: RequestInit
+): Promise<ArrayBuffer> {
+	const response = await fetchOk(fetcher, url, init);
+	const body = await response.arrayBuffer();
+	await checkSha256(url, body, sha256);
 	return body;
 }
 
@@ -62,6 +75,13 @@ export async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
 	}
 	const digest = new Uint8Array(await subtle.digest('SHA-256', bytes));
 	return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function checkSha256(url: URL, body: ArrayBuffer, sha256: string): Promise<void> {
+	const digest = await sha256Hex(body);
+	if (digest !== sha256) {
+		throw new FileChangedError(`${url.href} must have the SHA-256 ${sha256}, but has ${digest}`);
+	}
 }
 
 async function fetchOk(fetcher: Fetcher, url: URL, init?: RequestInit): Promise<Response> {
