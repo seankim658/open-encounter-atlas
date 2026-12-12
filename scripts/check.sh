@@ -26,14 +26,16 @@ Run every check on the whole repository, or with --packages on chosen packages,
 and print one line per step with the time it took. The steps are lint, format,
 mypy, deps (declared versus imported dependencies), imports (architecture
 rules), licenses (runtime dependencies only) and tests, then the site's
-site-deps (dependencies installed from its lock file), site-lint, site-types,
-site-tests, site-build and site-licenses (packages the site ships only).
+site-tools (Node and pnpm at the versions the site names), site-deps
+(dependencies installed from its lock file), site-lint, site-types, site-tests,
+site-build and site-licenses (packages the site ships only).
 
 Every step runs even after one fails. A failed step prints the last lines of its
 output, and every step's full output stays in the log folder named at the end.
 Dependencies are used in locked mode, so a check never rewrites uv.lock or
 site/pnpm-lock.yaml, and a stale lock fails the check. The site steps need Node
-and the pnpm version site/package.json pins. The script exits 1 if any step failed and 2 on a
+at the version site/.node-version names or later, and the pnpm version
+site/package.json pins. The script exits 1 if any step failed and 2 on a
 usage error. A local pass is never release evidence. Only CI's run counts.
 
 options
@@ -268,6 +270,48 @@ fi
 
 in_site() { (cd "$SITE_DIR" && pnpm "$@"); }
 
+# pnpm is itself a Node program, so without Node on PATH it fails with only
+# "env: node: No such file or directory". Naming each missing tool here says
+# what to install before any pnpm command runs.
+site_tools() {
+    local wanted_node have_node wanted_pnpm have_pnpm
+    wanted_node="$(<"$SITE_DIR/.node-version")"
+    if ! command -v node >/dev/null; then
+        echo "the site needs Node $wanted_node or later on PATH, and no node command was found."
+        echo "Install Node, or add the folder that holds it to PATH in this shell."
+        return 1
+    fi
+    have_node="$(node --version)"
+    have_node="${have_node#v}"
+    if ((${have_node%%.*} < wanted_node)); then
+        echo "the site needs Node $wanted_node or later, and node is $have_node"
+        return 1
+    fi
+    wanted_pnpm="$(site_pnpm_pin)" || return 1
+    if ! command -v pnpm >/dev/null; then
+        echo "the site needs pnpm $wanted_pnpm on PATH, and no pnpm command was found."
+        echo "Install pnpm $wanted_pnpm, or enable it through corepack where Node includes it."
+        return 1
+    fi
+    have_pnpm="$(in_site --version)" || return 1
+    if [[ "$have_pnpm" != "$wanted_pnpm" ]]; then
+        echo "the site's lock file is written by pnpm $wanted_pnpm, the version site/package.json pins, and pnpm is $have_pnpm"
+        return 1
+    fi
+    echo "Node $have_node, pnpm $have_pnpm"
+}
+
+# Print the pnpm version the site's packageManager field pins, such as 10.33.4.
+site_pnpm_pin() {
+    local pin
+    pin="$(sed -n 's/^[[:space:]]*"packageManager":[[:space:]]*"pnpm@\([^"+]*\).*/\1/p' "$SITE_DIR/package.json")"
+    if [[ -z "$pin" ]]; then
+        echo "site/package.json must pin pnpm in its packageManager field, as pnpm@10.33.4" >&2
+        return 1
+    fi
+    echo "$pin"
+}
+
 site_dependencies() { in_site install --frozen-lockfile; }
 site_lint() { in_site run lint; }
 site_types() { in_site run check; }
@@ -283,6 +327,10 @@ site_licenses() {
 run_site_steps() {
     local note=""
     ((scoped == 1)) && note="$narrowed_note"
+    if ! run_step site-tools "$note" site_tools; then
+        echo "SKIP  the other site steps, since the site's tools are missing"
+        return
+    fi
     if ! run_step site-deps "$note" site_dependencies; then
         echo "SKIP  the other site steps, since the site's dependencies did not install"
         return
