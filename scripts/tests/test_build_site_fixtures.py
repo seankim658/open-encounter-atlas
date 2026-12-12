@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import duckdb
 from build_site_fixtures import DEFAULT_OUTPUT, build_site_fixtures
 
 
@@ -37,3 +38,10 @@ def test_the_build_holds_every_published_kind_of_file(tmp_path: Path) -> None:
         "ra/messages/2026-11-29.parquet",
     ]
     assert len([name for name in names if name.startswith("config/")]) == 1
+
+
+def test_published_clip_points_are_airborne(tmp_path: Path) -> None:
+    build_site_fixtures(tmp_path / "published")
+    path = tmp_path / "published" / "ra" / "clips" / "2026-11-29.parquet"
+    flags = duckdb.execute("SELECT DISTINCT on_ground FROM read_parquet(?)", [str(path)]).fetchall()
+    assert flags == [(False,)]

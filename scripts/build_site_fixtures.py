@@ -97,7 +97,12 @@ def save_extraction(store: ObjectStore, loaded: LoadedConfig, scratch: Path) -> 
 
 
 def clip_rows(config_sha256: str) -> list[dict[str, object]]:
-    """Return the Charlotte clip points as rows of the clip file extraction writes."""
+    """Return the Charlotte clip points as rows of the clip file extraction writes.
+
+    The recorded points carry no ground flag, which extraction always writes.
+    readsb reports an aircraft on the ground in place of its barometric
+    altitude, so a point with an altitude is airborne.
+    """
     recorded = json.loads((FIXTURES / "charlotte_clips.json").read_text())
     provenance = {
         "date": DATE.isoformat(),
@@ -106,7 +111,16 @@ def clip_rows(config_sha256: str) -> list[dict[str, object]]:
         "config_sha256": config_sha256,
         "pipeline_version": PIPELINE_VERSION,
     }
-    return [dict(zip(CLIP_FIELDS, row, strict=True)) | provenance for row in recorded]
+    rows = []
+    for values in recorded:
+        row = dict(zip(CLIP_FIELDS, values, strict=True))
+        if row["baro_altitude_ft"] is None:
+            raise ValueError(
+                f"a recorded clip point must have a barometric altitude to be known airborne, "
+                f"but {row['address']} at {row['time']} has none"
+            )
+        rows.append(row | {"on_ground": False} | provenance)
+    return rows
 
 
 def source_manifest() -> SourceManifest:
