@@ -3,6 +3,7 @@ name = "atlas-fetch"
 version = "0.1.0"
 description = "Find each date's adsb.lol release and record it in the source manifest"
 requires-python = ">=3.12"
+license = "MIT"
 dependencies = [
     "atlas-records",
     "atlas-runtime",

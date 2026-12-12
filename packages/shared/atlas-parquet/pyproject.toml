@@ -3,6 +3,7 @@ name = "atlas-parquet"
 version = "0.1.0"
 description = "Write stage outputs to Parquet with DuckDB in little memory"
 requires-python = ">=3.12"
+license = "MIT"
 dependencies = [
     "duckdb>=2.0",
 ]

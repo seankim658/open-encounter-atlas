@@ -3,6 +3,7 @@ name = "atlas-advisory"
 version = "0.1.0"
 description = "Read TCAS advisory messages and group them into events"
 requires-python = ">=3.12"
+license = "MIT"
 dependencies = [
     "atlas-schemas",
     "pydantic>=2.11",

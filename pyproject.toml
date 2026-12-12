@@ -3,6 +3,7 @@ name = "open-encounter-atlas"
 version = "0.1.0"
 description = "Workspace root for the Open Encounter Atlas pipeline"
 requires-python = ">=3.12"
+license = "MIT"
 
 [dependency-groups]
 dev = [

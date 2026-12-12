@@ -3,6 +3,7 @@ name = "atlas-records"
 version = "0.1.0"
 description = "Read and write each date's source manifest and completion records"
 requires-python = ">=3.12"
+license = "MIT"
 dependencies = [
     "atlas-schemas",
     "atlas-storage",

@@ -3,6 +3,7 @@ name = "atlas-runtime"
 version = "0.1.0"
 description = "Process controls every pipeline stage runs under"
 requires-python = ">=3.12"
+license = "MIT"
 dependencies = []
 
 [build-system]

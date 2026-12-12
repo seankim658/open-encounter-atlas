@@ -71,3 +71,7 @@ uv run --env-file .env scripts/build_basemap.py upload ../basemap-build
 ```
 
 Keep the output folder outside the checkout, since the tiles run to several GB. `build` cuts the tiles up to zoom 13, which `--max-zoom` changes, and writes `basemap.json` beside them, naming the build, the region and the tiles' SHA-256. `upload` sends the tiles to `basemap/` in the public store, then the record, which tells the site which tiles are current. Each build has a file name of its own, so older ones stay in the store until you delete them. The tiles are an ODbL Produced Work of OpenStreetMap, credited as "Protomaps © OpenStreetMap contributors".
+
+## Licence
+
+The code is released under the MIT licence, in `LICENSE`. The published data is released under ODbL 1.0, attributed to adsb.lol contributors, as is every test fixture taken from the archive.

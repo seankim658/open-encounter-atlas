@@ -3,6 +3,7 @@ name = "atlas-publish"
 version = "0.1.0"
 description = "Build each date's published files into staging"
 requires-python = ">=3.12"
+license = "MIT"
 dependencies = [
     "atlas-parquet",
     "atlas-records",
