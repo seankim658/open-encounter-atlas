@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import Protocol
 
 KEY_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._=-]*$")
@@ -25,16 +26,26 @@ class ObjectNotFoundError(StorageError):
         self.key = key
 
 
+@dataclass(frozen=True)
+class ServingHeaders:
+    """How a web server in front of a store labels an object and how long readers may cache it."""
+
+    content_type: str
+    cache_control: str
+
+
 class ObjectStore(Protocol):
     """Whole-object storage addressed by slash-separated keys.
 
     A put replaces the whole object, so a reader sees the old object or the
-    new one and never a mix.
+    new one and never a mix. A store served over HTTP keeps the headers a
+    put gives with the object. A store with nowhere to keep them ignores
+    them.
     """
 
     def get(self, key: str) -> bytes: ...
 
-    def put(self, key: str, data: bytes) -> None: ...
+    def put(self, key: str, data: bytes, headers: ServingHeaders | None = None) -> None: ...
 
     def exists(self, key: str) -> bool: ...
 

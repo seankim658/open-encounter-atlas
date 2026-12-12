@@ -8,6 +8,7 @@ from pathlib import Path
 
 from atlas_storage.store import (
     ObjectNotFoundError,
+    ServingHeaders,
     StorageError,
     validate_key,
     validate_prefix,
@@ -34,7 +35,8 @@ class LocalStore:
         except (FileNotFoundError, IsADirectoryError, NotADirectoryError) as error:
             raise ObjectNotFoundError(key) from error
 
-    def put(self, key: str, data: bytes) -> None:
+    def put(self, key: str, data: bytes, headers: ServingHeaders | None = None) -> None:
+        """Write DATA at KEY. A file keeps no headers, so HEADERS are ignored."""
         path = self._path(key)
         try:
             write_atomically(path, data)

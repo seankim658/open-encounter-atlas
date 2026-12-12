@@ -8,6 +8,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from atlas_storage.store import (
     ObjectNotFoundError,
+    ServingHeaders,
     StorageError,
     validate_key,
     validate_prefix,
@@ -38,10 +39,19 @@ class S3Store:
         except BotoCoreError as error:
             raise self._failure("get", key, error) from error
 
-    def put(self, key: str, data: bytes) -> None:
+    def put(self, key: str, data: bytes, headers: ServingHeaders | None = None) -> None:
         validate_key(key)
         try:
-            self._client.put_object(Bucket=self._bucket, Key=key, Body=data)
+            if headers is None:
+                self._client.put_object(Bucket=self._bucket, Key=key, Body=data)
+            else:
+                self._client.put_object(
+                    Bucket=self._bucket,
+                    Key=key,
+                    Body=data,
+                    ContentType=headers.content_type,
+                    CacheControl=headers.cache_control,
+                )
         except (BotoCoreError, ClientError) as error:
             raise self._failure("put", key, error) from error
 

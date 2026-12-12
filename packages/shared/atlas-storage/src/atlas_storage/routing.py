@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from atlas_storage.store import ObjectStore, validate_key, validate_prefix
+from atlas_storage.store import ObjectStore, ServingHeaders, validate_key, validate_prefix
 
 PUBLIC_PREFIX = "public/"
 
@@ -23,9 +23,9 @@ class SplitStore:
         store, inner = self._route(key)
         return store.get(inner)
 
-    def put(self, key: str, data: bytes) -> None:
+    def put(self, key: str, data: bytes, headers: ServingHeaders | None = None) -> None:
         store, inner = self._route(key)
-        store.put(inner, data)
+        store.put(inner, data, headers)
 
     def exists(self, key: str) -> bool:
         store, inner = self._route(key)

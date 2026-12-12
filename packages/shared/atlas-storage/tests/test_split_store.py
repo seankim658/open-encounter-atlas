@@ -6,6 +6,19 @@ import pytest
 
 from atlas_storage.local import LocalStore
 from atlas_storage.routing import SplitStore
+from atlas_storage.store import ServingHeaders
+
+
+class HeaderRecorder(LocalStore):
+    """A local store that remembers the headers each put was given."""
+
+    def __init__(self, root: Path) -> None:
+        super().__init__(root)
+        self.headers: dict[str, ServingHeaders | None] = {}
+
+    def put(self, key: str, data: bytes, headers: ServingHeaders | None = None) -> None:
+        self.headers[key] = headers
+        super().put(key, data, headers)
 
 
 @pytest.fixture
@@ -54,3 +67,11 @@ def test_listing_merges_both_stores_under_full_keys(
     assert split.list_keys("public/ra/") == ["public/ra/events/2026-11-29.parquet"]
     assert split.list_keys("sources/") == ["sources/2026-11-29.json"]
     assert len(split.list_keys("")) == 4
+
+
+def test_headers_reach_the_store_a_key_is_routed_to(tmp_path: Path) -> None:
+    public = HeaderRecorder(tmp_path / "public")
+    split = SplitStore(LocalStore(tmp_path / "private"), public)
+    headers = ServingHeaders("application/json", "public, max-age=300")
+    split.put("public/index.json", b"{}", headers)
+    assert public.headers == {"index.json": headers}

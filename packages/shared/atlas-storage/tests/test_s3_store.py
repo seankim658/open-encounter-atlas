@@ -8,7 +8,7 @@ from moto import mock_aws
 from mypy_boto3_s3 import S3Client
 
 from atlas_storage.s3 import S3Store
-from atlas_storage.store import StorageError
+from atlas_storage.store import ServingHeaders, StorageError
 
 
 @pytest.fixture
@@ -34,6 +34,16 @@ def test_object_is_stored_at_its_key(client: S3Client) -> None:
     S3Store(client, "atlas-test").put("sources/2026-11-29.json", b"x")
     body = client.get_object(Bucket="atlas-test", Key="sources/2026-11-29.json")["Body"]
     assert body.read() == b"x"
+
+
+def test_headers_given_with_a_put_are_kept_with_the_object(client: S3Client) -> None:
+    headers = ServingHeaders("application/json", "public, max-age=300")
+    S3Store(client, "atlas-test").put("index.json", b"{}", headers)
+    stored = client.head_object(Bucket="atlas-test", Key="index.json")
+    assert (stored["ContentType"], stored["CacheControl"]) == (
+        "application/json",
+        "public, max-age=300",
+    )
 
 
 @pytest.mark.parametrize(

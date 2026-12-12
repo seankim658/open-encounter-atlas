@@ -13,7 +13,7 @@ from moto import mock_aws
 from atlas_storage.local import LocalStore
 from atlas_storage.routing import SplitStore
 from atlas_storage.s3 import S3Store
-from atlas_storage.store import InvalidKeyError, ObjectNotFoundError, ObjectStore
+from atlas_storage.store import InvalidKeyError, ObjectNotFoundError, ObjectStore, ServingHeaders
 
 BAD_KEYS = [
     "",
@@ -51,6 +51,11 @@ def store(
 def test_put_then_get_returns_the_bytes(store: ObjectStore) -> None:
     store.put("sources/2026-11-29.json", b'{"status": "ok"}\n')
     assert store.get("sources/2026-11-29.json") == b'{"status": "ok"}\n'
+
+
+def test_put_with_headers_stores_the_bytes(store: ObjectStore) -> None:
+    store.put("public/index.json", b"{}", ServingHeaders("application/json", "no-cache"))
+    assert store.get("public/index.json") == b"{}"
 
 
 def test_put_replaces_the_whole_object(store: ObjectStore) -> None:
