@@ -1,0 +1,62 @@
+# Every threshold, window and radius the pipeline uses. Each output records the
+# SHA-256 of this file's bytes, so any edit here, comments included, marks the
+# outputs built after it.
+
+[source]
+# Instances whose daily releases fetch may choose from. Fetch takes the largest
+# release among them for each date. MLAT-only instances are never allowed, since
+# their releases hold no advisory messages.
+allowed_instances = ["readsb-prod-0", "readsb-staging-0"]
+
+[advisory]
+# An aircraft's advisory messages form one event until this many seconds pass
+# without one. A change of instruction or of threat stays in the same event.
+event_gap_seconds = 60
+
+# Tracks are clipped from this many seconds before an event's first message
+# to this many seconds after its last.
+clip_seconds = 300
+
+# An event naming no threat address also clips every aircraft within this
+# horizontal and vertical distance of its aircraft at its first message.
+nearby_nm = 5
+nearby_ft = 2000
+
+[ra]
+# Two events form one encounter when at least one reports the other's
+# aircraft as its threat and their messages overlap or come within this
+# many seconds of each other.
+pair_window_seconds = 120
+
+# An event's closest approach to each threat is found by interpolating both
+# aircraft's clips at steps of this many seconds.
+cpa_step_seconds = 1
+
+# A closest approach is left empty when either aircraft's points either side
+# of it are more than this many seconds apart.
+cpa_max_gap_seconds = 30
+
+# An event records its aircraft's vertical rate at the first message and
+# this many seconds later, each from the clip point nearest that moment.
+rate_offset_seconds = 15
+
+# A vertical rate is left empty when no clip point with a barometric rate
+# lies within this many seconds of its moment.
+rate_tolerance_seconds = 5
+
+[region]
+# Events count only when their first position lies inside this boundary, the
+# 48 contiguous states and the District of Columbia with 12 nautical miles of
+# coastal water. The path is taken from this file's folder, and the SHA-256
+# must match the file, so a change to the region changes this file too.
+# config/region/README.md says how the boundary was built.
+boundary_file = "region/us48-12nm.geojson"
+boundary_sha256 = "29373f12816a465916a30545bac3817c2897d392f07ff259379dd25a851bee19"
+
+[publish]
+# Published clip files are sorted by event and split into row groups of at
+# most this many rows, so a reader fetches one event's rows without the rest
+# of the day. Smaller groups mean less to fetch per event and a longer index
+# at the end of the file. DuckDB rounds row groups up to a multiple of 2048,
+# so the value must be one.
+clip_row_group_rows = 4096

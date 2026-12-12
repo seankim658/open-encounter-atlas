@@ -7,3 +7,6 @@ bun.lockb
 
 # Miscellaneous
 /static/
+
+# Published files the pipeline writes, compared byte for byte
+/fixtures/published/
