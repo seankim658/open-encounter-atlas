@@ -20,6 +20,7 @@ from atlas_fetch.github import GitHubClient, make_http_client
 from atlas_fetch.lookup import ReleaseSource
 from atlas_fetch.nightly import StatusLookup, is_recent, nightly_dates
 from atlas_fetch.record import FetchContext
+from atlas_records.configs import keep_detection_config
 from atlas_records.manifests import load_manifest
 from atlas_runtime.dates import add_date_arguments, dates_from
 from atlas_runtime.errors import RuntimeSetupError
@@ -28,7 +29,7 @@ from atlas_runtime.priority import lower_cpu_priority
 from atlas_runtime.runner import StageRunner, configure_logging
 from atlas_runtime.settings import RuntimeSettings, healthcheck_url, runtime_settings
 from atlas_runtime.version import pipeline_version
-from atlas_schemas.config import load_detection_config
+from atlas_schemas.config import LoadedConfig
 from atlas_schemas.errors import SchemaError
 from atlas_schemas.manifest import SourceStatus
 from atlas_storage.settings import open_storage, settings_from_environment
@@ -134,7 +135,8 @@ def make_plan(
 ) -> Plan:
     settings = runtime_settings(STAGE, environment)
     store = open_storage(settings_from_environment(environment))
-    fetcher = DateFetcher(services.source, store, fetch_context(settings.config_file, environment))
+    loaded = keep_detection_config(store, settings.config_file)
+    fetcher = DateFetcher(services.source, store, fetch_context(loaded, environment))
     today = services.now().date()
     if arguments.nightly:
         dates = nightly_dates(today, stored_status(store))
@@ -143,8 +145,7 @@ def make_plan(
     return Plan(settings, fetcher, dates, today)
 
 
-def fetch_context(config_file: Path, environment: Mapping[str, str]) -> FetchContext:
-    loaded = load_detection_config(config_file)
+def fetch_context(loaded: LoadedConfig, environment: Mapping[str, str]) -> FetchContext:
     return FetchContext(
         allowed_instances=loaded.config.source.allowed_instances,
         config_sha256=loaded.sha256,

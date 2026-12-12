@@ -23,6 +23,7 @@ from pathlib import Path
 from atlas_publish.builder import STAGE, UPSTREAM, DateBuilder, PublishContext
 from atlas_publish.release import Finisher, ReleaseSettingsError, released_layers
 from atlas_records.completions import dates_to_build
+from atlas_records.configs import keep_detection_config
 from atlas_runtime.dates import add_date_arguments, dates_from
 from atlas_runtime.errors import RuntimeSetupError
 from atlas_runtime.healthchecks import HealthcheckMonitor, Sender, send_ping
@@ -31,7 +32,7 @@ from atlas_runtime.priority import lower_cpu_priority
 from atlas_runtime.runner import StageRunner, configure_logging
 from atlas_runtime.settings import RuntimeSettings, healthcheck_url, runtime_settings
 from atlas_runtime.version import pipeline_version
-from atlas_schemas.config import load_detection_config
+from atlas_schemas.config import LoadedConfig
 from atlas_schemas.errors import SchemaError
 from atlas_storage.settings import open_storage, settings_from_environment
 from atlas_storage.store import StorageError
@@ -127,7 +128,8 @@ def make_plan(
 ) -> Plan:
     settings = runtime_settings(STAGE, environment)
     store = open_storage(settings_from_environment(environment))
-    builder = DateBuilder(store, publish_context(settings, environment))
+    loaded = keep_detection_config(store, settings.config_file)
+    builder = DateBuilder(store, publish_context(loaded, settings, environment))
     finisher = Finisher(store, released_layers(environment.get(RELEASED_LAYERS, "")))
     if arguments.nightly:
         due = dates_to_build(store, STAGE, services.now().date(), after=UPSTREAM)
@@ -137,8 +139,9 @@ def make_plan(
     return Plan(settings, builder, finisher, dates)
 
 
-def publish_context(settings: RuntimeSettings, environment: Mapping[str, str]) -> PublishContext:
-    loaded = load_detection_config(settings.config_file)
+def publish_context(
+    loaded: LoadedConfig, settings: RuntimeSettings, environment: Mapping[str, str]
+) -> PublishContext:
     return PublishContext(
         clip_row_group_rows=loaded.config.publish.clip_row_group_rows,
         config_sha256=loaded.sha256,

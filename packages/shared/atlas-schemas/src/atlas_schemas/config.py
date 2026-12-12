@@ -114,8 +114,11 @@ class DetectionConfig(BaseModel):
 
 @dataclass(frozen=True)
 class LoadedConfig:
+    """A validated detection config with the bytes it was read from and their SHA-256."""
+
     config: DetectionConfig
     sha256: str
+    raw: bytes
 
 
 def instance_problems(instances: tuple[str, ...]) -> list[str]:
@@ -149,7 +152,12 @@ def parse_detection_config(raw: bytes, source: str) -> LoadedConfig:
         config = DetectionConfig.model_validate(data)
     except ValidationError as error:
         raise ConfigError(describe_validation_error(source, error)) from error
-    return LoadedConfig(config=config, sha256=hashlib.sha256(raw).hexdigest())
+    return LoadedConfig(config=config, sha256=hashlib.sha256(raw).hexdigest(), raw=raw)
+
+
+def stored_config_key(sha256: str) -> str:
+    """Return the private key of the detection config whose bytes have SHA256."""
+    return f"configs/{sha256}.toml"
 
 
 def load_detection_config(path: Path) -> LoadedConfig:

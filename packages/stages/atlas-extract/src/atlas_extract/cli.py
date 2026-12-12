@@ -20,6 +20,7 @@ from atlas_extract.download import GitHubDownloads, make_download_client
 from atlas_extract.extractor import STAGE, DateExtractor, ExtractContext
 from atlas_extract.release import PartSource
 from atlas_records.completions import dates_to_build
+from atlas_records.configs import keep_detection_config
 from atlas_runtime.dates import add_date_arguments, dates_from
 from atlas_runtime.errors import RuntimeSetupError
 from atlas_runtime.healthchecks import HealthcheckMonitor, Sender, send_ping
@@ -28,7 +29,7 @@ from atlas_runtime.priority import lower_cpu_priority
 from atlas_runtime.runner import StageRunner, configure_logging
 from atlas_runtime.settings import RuntimeSettings, healthcheck_url, runtime_settings
 from atlas_runtime.version import pipeline_version
-from atlas_schemas.config import load_detection_config
+from atlas_schemas.config import LoadedConfig
 from atlas_schemas.errors import SchemaError
 from atlas_storage.settings import open_storage, settings_from_environment
 from atlas_storage.store import StorageError
@@ -139,7 +140,9 @@ def make_plan(
     settings = runtime_settings(STAGE, environment)
     check_free_disk(settings.scratch_root, services.free_bytes)
     store = open_storage(settings_from_environment(environment))
-    extractor = DateExtractor(store, services.source, extract_context(settings, environment))
+    loaded = keep_detection_config(store, settings.config_file)
+    context = extract_context(loaded, settings, environment)
+    extractor = DateExtractor(store, services.source, context)
     if arguments.nightly:
         due = dates_to_build(store, STAGE, services.now().date())
         dates = limit_dates(due, arguments.max_dates or DEFAULT_MAX_DATES)
@@ -157,8 +160,9 @@ def check_free_disk(scratch_root: Path, free_bytes: Callable[[Path], int]) -> No
         )
 
 
-def extract_context(settings: RuntimeSettings, environment: Mapping[str, str]) -> ExtractContext:
-    loaded = load_detection_config(settings.config_file)
+def extract_context(
+    loaded: LoadedConfig, settings: RuntimeSettings, environment: Mapping[str, str]
+) -> ExtractContext:
     return ExtractContext(
         advisory=loaded.config.advisory,
         config_sha256=loaded.sha256,

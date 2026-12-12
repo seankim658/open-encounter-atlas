@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import importlib.metadata
 from pathlib import Path
 
@@ -166,3 +167,10 @@ def test_unreadable_stored_manifest_fails_a_nightly_run_before_it_starts(
     [(url, body)] = harness.pings
     assert url == f"{FETCH_URL}/fail"
     assert body.startswith("fetch cannot start: ")
+
+
+def test_run_keeps_the_config_it_ran_with(harness: Harness) -> None:
+    harness.run(FakeGitHub(), "2026-11-29")
+    raw = REPOSITORY_CONFIG.read_bytes()
+    stored = harness.root / "private" / "configs" / f"{hashlib.sha256(raw).hexdigest()}.toml"
+    assert stored.read_bytes() == raw

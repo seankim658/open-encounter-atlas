@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import logging
 from pathlib import Path
 
@@ -117,3 +118,10 @@ def test_bad_arguments_exit_with_status_2(argv: list[str]) -> None:
     with pytest.raises(SystemExit) as raised:
         parse_arguments(argv)
     assert raised.value.code == 2
+
+
+def test_run_keeps_the_config_it_ran_with(harness: Harness) -> None:
+    harness.run("2026-11-29")
+    raw = REPOSITORY_CONFIG.read_bytes()
+    stored = harness.root / "private" / "configs" / f"{hashlib.sha256(raw).hexdigest()}.toml"
+    assert stored.read_bytes() == raw

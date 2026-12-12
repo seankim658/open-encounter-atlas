@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import logging
 from pathlib import Path
 
@@ -59,6 +60,13 @@ def test_staging_writes_nothing_to_the_public_store(harness: Harness) -> None:
     harness.save_outputs()
     harness.run("2026-11-29")
     assert not (harness.root / "public").exists() or not any((harness.root / "public").iterdir())
+
+
+def test_run_keeps_the_config_it_ran_with(harness: Harness) -> None:
+    harness.save_outputs()
+    harness.run("2026-11-29")
+    sha256 = hashlib.sha256(REPOSITORY_CONFIG.read_bytes()).hexdigest()
+    assert harness.store.get(f"configs/{sha256}.toml") == REPOSITORY_CONFIG.read_bytes()
 
 
 def test_run_logs_what_each_date_staged(harness: Harness, caplog: pytest.LogCaptureFixture) -> None:

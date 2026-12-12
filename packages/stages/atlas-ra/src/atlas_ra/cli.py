@@ -19,6 +19,7 @@ from pathlib import Path
 from atlas_geometry.region import RegionError, load_region
 from atlas_ra.builder import STAGE, UPSTREAM, DateBuilder, RaContext
 from atlas_records.completions import dates_to_build
+from atlas_records.configs import keep_detection_config
 from atlas_runtime.dates import add_date_arguments, dates_from
 from atlas_runtime.errors import RuntimeSetupError
 from atlas_runtime.healthchecks import HealthcheckMonitor, Sender, send_ping
@@ -27,7 +28,7 @@ from atlas_runtime.priority import lower_cpu_priority
 from atlas_runtime.runner import StageRunner, configure_logging
 from atlas_runtime.settings import RuntimeSettings, healthcheck_url, runtime_settings
 from atlas_runtime.version import pipeline_version
-from atlas_schemas.config import load_detection_config
+from atlas_schemas.config import LoadedConfig
 from atlas_schemas.errors import SchemaError
 from atlas_storage.settings import open_storage, settings_from_environment
 from atlas_storage.store import StorageError
@@ -117,7 +118,8 @@ def make_plan(
 ) -> Plan:
     settings = runtime_settings(STAGE, environment)
     store = open_storage(settings_from_environment(environment))
-    builder = DateBuilder(store, ra_context(settings, environment))
+    loaded = keep_detection_config(store, settings.config_file)
+    builder = DateBuilder(store, ra_context(loaded, settings, environment))
     if arguments.nightly:
         due = dates_to_build(store, STAGE, services.now().date(), after=UPSTREAM)
         dates = limit_dates(due, arguments.max_dates or DEFAULT_MAX_DATES)
@@ -126,8 +128,9 @@ def make_plan(
     return Plan(settings, builder, dates)
 
 
-def ra_context(settings: RuntimeSettings, environment: Mapping[str, str]) -> RaContext:
-    loaded = load_detection_config(settings.config_file)
+def ra_context(
+    loaded: LoadedConfig, settings: RuntimeSettings, environment: Mapping[str, str]
+) -> RaContext:
     boundary = loaded.config.region
     region = load_region(boundary.boundary_path(settings.config_file), boundary.boundary_sha256)
     return RaContext(

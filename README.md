@@ -30,6 +30,8 @@ uv run --env-file .env atlas-fetch --nightly
 
 `--nightly` takes the 7 dates before today in UTC, and any of the 30 before that still missing or failed. A stored manifest only changes when the release upstream calls for it, and `--force` writes a new one anyway. `deploy/README.md` describes the nightly run on a server.
 
+Every stage reads the detection config, `config/detection.toml` or the file `ATLAS_CONFIG_FILE` names, and records its SHA-256 in each output. Each run also keeps the config's bytes at `configs/{sha256}.toml` in private storage, once per config, so the settings behind any output can be found again after the file changes.
+
 ## Building advisory events
 
 `atlas-extract` keeps each date's advisory messages and the track points around its events, and `atlas-ra` turns them into advisory events in `ra_events/{date}.parquet`, with each kept event's messages in `ra_messages/{date}.parquet`. Run them in that order, since `atlas-ra` builds a date only once extraction has built it from the release its manifest names.
