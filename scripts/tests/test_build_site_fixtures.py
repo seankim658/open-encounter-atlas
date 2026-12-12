@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 from pathlib import Path
 
 import duckdb
@@ -15,20 +16,23 @@ def files_under(root: Path) -> dict[str, bytes]:
 
 
 def test_committed_site_fixtures_match_a_fresh_build(tmp_path: Path) -> None:
-    build_site_fixtures(tmp_path / "published")
-    fresh = files_under(tmp_path / "published")
-    committed = files_under(DEFAULT_OUTPUT)
-    stale = sorted(
-        path for path in fresh.keys() | committed.keys() if fresh.get(path) != committed.get(path)
-    )
-    assert stale == [], (
-        f"site/fixtures/published differs from a fresh build in {', '.join(stale)}, "
-        "so rebuild it with: uv run python scripts/build_site_fixtures.py"
-    )
+    build_site_fixtures(tmp_path)
+    for folder in ("published", "row-groups"):
+        fresh = files_under(tmp_path / folder)
+        committed = files_under(DEFAULT_OUTPUT / folder)
+        stale = sorted(
+            path
+            for path in fresh.keys() | committed.keys()
+            if fresh.get(path) != committed.get(path)
+        )
+        assert stale == [], (
+            f"site/fixtures/{folder} differs from a fresh build in {', '.join(stale)}, "
+            "so rebuild it with: uv run python scripts/build_site_fixtures.py"
+        )
 
 
 def test_the_build_holds_every_published_kind_of_file(tmp_path: Path) -> None:
-    build_site_fixtures(tmp_path / "published")
+    build_site_fixtures(tmp_path)
     names = sorted(files_under(tmp_path / "published"))
     assert [name for name in names if not name.startswith("config/")] == [
         "data-dictionary.md",
@@ -40,8 +44,25 @@ def test_the_build_holds_every_published_kind_of_file(tmp_path: Path) -> None:
     assert len([name for name in names if name.startswith("config/")]) == 1
 
 
+def test_the_row_group_clip_file_spans_events_across_row_groups(tmp_path: Path) -> None:
+    build_site_fixtures(tmp_path)
+    path = tmp_path / "row-groups" / "ra" / "clips" / "2026-11-29.parquet"
+    groups = duckdb.execute(
+        "SELECT stats_min, stats_max FROM parquet_metadata(?) "
+        "WHERE path_in_schema = 'event_key' ORDER BY row_group_id",
+        [str(path)],
+    ).fetchall()
+    assert len(groups) >= 3
+    spanning = [
+        later_min
+        for (_, earlier_max), (later_min, _) in itertools.pairwise(groups)
+        if later_min == earlier_max
+    ]
+    assert spanning, "some event's rows must continue from one row group into the next"
+
+
 def test_published_clip_points_are_airborne(tmp_path: Path) -> None:
-    build_site_fixtures(tmp_path / "published")
+    build_site_fixtures(tmp_path)
     path = tmp_path / "published" / "ra" / "clips" / "2026-11-29.parquet"
     flags = duckdb.execute("SELECT DISTINCT on_ground FROM read_parquet(?)", [str(path)]).fetchall()
     assert flags == [(False,)]
