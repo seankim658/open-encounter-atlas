@@ -54,8 +54,8 @@ def event_row(result: EventResult, provenance: Provenance) -> dict[str, object]:
         "lon": first.lon,
         "altitude_ft": first.altitude_ft,
         **approach_columns(result.approach),
-        "vertical_rate_start": result.rates.start_fpm,
-        "vertical_rate_plus_15s": result.rates.later_fpm,
+        "vertical_rate_start_fpm": result.rates.start_fpm,
+        "vertical_rate_later_fpm": result.rates.later_fpm,
         **provenance.columns(),
     }
 

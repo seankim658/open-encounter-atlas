@@ -89,7 +89,7 @@ def test_charlotte_events_carry_their_encounter_approach_and_rates(
     assert crj["encounter_key"] == ENCOUNTER
     assert (crj["cpa_threat_address"], crj["cpa_method"]) == ("a8c6e8", "interpolated")
     assert (crj["cpa_vertical_ft"], crj["cpa_slant_ft"], crj["cpa_max_gap_s"]) == (213, 3147, 1)
-    assert (crj["vertical_rate_start"], crj["vertical_rate_plus_15s"]) == (-880, -1136)
+    assert (crj["vertical_rate_start_fpm"], crj["vertical_rate_later_fpm"]) == (-880, -1136)
 
 
 def test_kept_events_store_every_message_beside_them(extracted: LocalStore, scratch: Path) -> None:

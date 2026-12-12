@@ -98,8 +98,8 @@ def test_row_records_the_event_its_closest_approach_and_rates(
         "cpa_slant_ft": 3147,
         "cpa_method": "interpolated",
         "cpa_max_gap_s": 1,
-        "vertical_rate_start": -880,
-        "vertical_rate_plus_15s": -1136,
+        "vertical_rate_start_fpm": -880,
+        "vertical_rate_later_fpm": -1136,
         "source_repository": "adsblol/globe_history_2026",
         "source_release": "v2026.11.29-planes-readsb-prod-0",
         "config_sha256": "c" * 64,
@@ -118,7 +118,7 @@ def test_event_with_no_reported_threat_leaves_threat_and_approach_empty(
     empty = (
         "encounter_key", "callsign", "aircraft_type", "threat_method", "cpa_threat_address",
         "cpa_utc", "cpa_horizontal_nm", "cpa_vertical_ft", "cpa_slant_ft", "cpa_method",
-        "cpa_max_gap_s", "vertical_rate_start", "vertical_rate_plus_15s",
+        "cpa_max_gap_s", "vertical_rate_start_fpm", "vertical_rate_later_fpm",
     )  # fmt: skip
     assert {name: row[name] for name in empty} == dict.fromkeys(empty)
 
