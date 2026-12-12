@@ -2,8 +2,10 @@
 
 A date is published only while its advisory events are current and were
 built after its latest extraction, so the event, message and clip files
-published together describe the same events. The files are stored, then
-the date's entry naming them, then the completion record, so a date whose
+published together describe the same events. Every detection config their
+rows or the date's entry name is staged beside them, so a reader can look
+up the settings behind any row. The files and configs are stored, then the
+date's entry naming them, then the completion record, so a date whose
 files are stored but whose record is not still counts as unbuilt.
 """
 
@@ -23,12 +25,13 @@ from atlas_parquet.writer import connect
 from atlas_publish.clip_file import ClipFileFacts, check_published_clips, write_published_clips
 from atlas_publish.message_file import check_messages
 from atlas_records.completions import current_record, save_completion_record
+from atlas_records.configs import load_stored_config
 from atlas_records.manifests import load_manifest
 from atlas_schemas.clips import clips_key
 from atlas_schemas.completion import CompletionRecord, ReleaseIdentity, release_identity
 from atlas_schemas.manifest import SourceStatus
 from atlas_schemas.publish_index import DateEntry, PublishedFile, date_entry_key
-from atlas_schemas.published import FileKind, Layer, published_path, staging_key
+from atlas_schemas.published import FileKind, Layer, config_path, published_path, staging_key
 from atlas_schemas.ra_events import ra_events_key
 from atlas_schemas.ra_messages import ra_messages_key
 from atlas_storage.store import ObjectNotFoundError, ObjectStore
@@ -104,6 +107,8 @@ class DateBuilder:
             messages = check_messages(connection, event_file, message_file)
             write_published_clips(connection, (clip_file, event_file), published_clips, limit)
             clips = check_published_clips(connection, published_clips, limit)
+            named = config_digests(connection, [event_file, message_file, published_clips])
+        self._stage_configs(named | {self._context.config_sha256})
         files = (
             self._stage(FileKind.EVENTS, date, event_file, events),
             self._stage(FileKind.MESSAGES, date, message_file, messages),
@@ -137,6 +142,17 @@ class DateBuilder:
         except ObjectNotFoundError as error:
             raise BuildError(f"the private store holds no {key}") from error
         return path
+
+    def _stage_configs(self, digests: set[str]) -> None:
+        """Stage each config of DIGESTS, failing on the first the private store lacks."""
+        for sha256 in sorted(digests):
+            raw = load_stored_config(self._store, sha256)
+            if raw is None:
+                raise BuildError(
+                    f"the private store holds no detection config with SHA-256 {sha256}, "
+                    "which the date's files name, so it cannot be published beside them"
+                )
+            self._store.put(staging_key(config_path(sha256)), raw)
 
     def _stage(self, kind: FileKind, date: dt.date, path: Path, rows: int) -> PublishedFile:
         published = published_path(Layer.RA, kind, date)
@@ -177,6 +193,15 @@ class DateBuilder:
 def count_rows(connection: duckdb.DuckDBPyConnection, path: Path) -> int:
     row = connection.execute("SELECT count(*) FROM read_parquet(?)", [str(path)]).fetchone()
     return int(row[0]) if row else 0
+
+
+def config_digests(connection: duckdb.DuckDBPyConnection, paths: list[Path]) -> set[str]:
+    """Return every config SHA-256 the rows of the Parquet files at PATHS name."""
+    found = connection.execute(
+        "SELECT DISTINCT config_sha256 FROM read_parquet(?) WHERE config_sha256 IS NOT NULL",
+        [[str(path) for path in paths]],
+    ).fetchall()
+    return {row[0] for row in found}
 
 
 def peak_memory_mb() -> float:

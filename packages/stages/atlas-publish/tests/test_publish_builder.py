@@ -8,6 +8,10 @@ import pytest
 from publish_kit import (
     DATE,
     EVENTS_BUILT_AT,
+    PUBLISH_CONFIG,
+    PUBLISH_CONFIG_SHA256,
+    RA_CONFIG,
+    RA_CONFIG_SHA256,
     event_key,
     point,
     save_advisory_outputs,
@@ -24,7 +28,7 @@ CRJ = event_key("a71aa5")
 PUBLISHED_AT = dt.datetime(2026, 11, 30, 7, 0, tzinfo=dt.UTC)
 CONTEXT = PublishContext(
     clip_row_group_rows=4096,
-    config_sha256="d" * 64,
+    config_sha256=PUBLISH_CONFIG_SHA256,
     pipeline_version="0.1.0+abc1234",
     memory_limit_mb=256,
 )
@@ -67,7 +71,7 @@ def test_a_staged_date_records_its_completion(setup: Setup) -> None:
     record = load_completion_record(setup.store, "publish", DATE)
     assert record is not None
     assert record.completed_at == PUBLISHED_AT
-    assert record.config_sha256 == "d" * 64
+    assert record.config_sha256 == PUBLISH_CONFIG_SHA256
 
 
 def test_summary_counts_events_messages_rows_and_row_groups(setup: Setup) -> None:
@@ -113,5 +117,25 @@ def test_a_missing_message_file_is_refused(setup: Setup) -> None:
     with pytest.raises(
         BuildError, match=re.escape("private store holds no ra_messages/2026-11-29.parquet")
     ):
+        setup.build()
+    assert not setup.store.exists(STAGED_EVENTS)
+
+
+def test_every_config_the_files_and_entry_name_is_staged(setup: Setup) -> None:
+    setup.save_outputs()
+    setup.build()
+    staged = [
+        f"staging/config/{PUBLISH_CONFIG_SHA256}.toml",
+        f"staging/config/{RA_CONFIG_SHA256}.toml",
+    ]
+    assert setup.store.list_keys("staging/config/") == sorted(staged)
+    assert setup.store.get(f"staging/config/{RA_CONFIG_SHA256}.toml") == RA_CONFIG
+    assert setup.store.get(f"staging/config/{PUBLISH_CONFIG_SHA256}.toml") == PUBLISH_CONFIG
+
+
+def test_a_config_the_private_store_lacks_is_refused(setup: Setup) -> None:
+    setup.save_outputs()
+    setup.store.delete(f"configs/{RA_CONFIG_SHA256}.toml")
+    with pytest.raises(BuildError, match=f"no detection config with SHA-256 {RA_CONFIG_SHA256}"):
         setup.build()
     assert not setup.store.exists(STAGED_EVENTS)

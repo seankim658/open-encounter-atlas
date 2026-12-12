@@ -3,8 +3,9 @@
 The staging index lists every staged date, and every date whose source is
 missing or failed, so a maintainer can review it before any release. A
 released layer's dates are copied to the public store whenever their
-staged entry differs from the one the public index lists. The public index
-is written last, so it never names a file that is not there yet. Until a
+staged entry differs from the one the public index lists, with every
+staged detection config the public store lacks. The public index is
+written last, so it never names a file that is not there yet. Until a
 layer is released, nothing is written to the public store.
 """
 
@@ -25,7 +26,7 @@ from atlas_schemas.publish_index import (
     parse_date_entry,
     parse_index,
 )
-from atlas_schemas.published import INDEX_PATH, Layer, public_key, staging_key
+from atlas_schemas.published import CONFIG_FOLDER, INDEX_PATH, Layer, public_key, staging_key
 from atlas_storage.store import ObjectNotFoundError, ObjectStore
 
 ENTRY_FOLDER = "publish/"
@@ -107,6 +108,7 @@ class Finisher:
         self, staged: list[DateEntry], public_entries: list[DateEntry], now: dt.datetime
     ) -> int:
         changed = self._changed(staged)
+        self._copy_configs()
         for entry in changed:
             for published in entry.files:
                 self._copy(published)
@@ -131,6 +133,22 @@ class Finisher:
                 f"{published.sha256}, got {actual}"
             )
         self._store.put(public_key(published.path), data)
+
+    def _copy_configs(self) -> None:
+        """Copy each staged config the public store lacks, checking it against its name."""
+        public = set(self._store.list_keys(public_key(CONFIG_FOLDER)))
+        for key in self._store.list_keys(staging_key(CONFIG_FOLDER)):
+            path = key.removeprefix(staging_key(""))
+            if public_key(path) in public:
+                continue
+            data = self._store.get(key)
+            named = path.removeprefix(CONFIG_FOLDER).removesuffix(".toml")
+            actual = hashlib.sha256(data).hexdigest()
+            if actual != named:
+                raise ReleaseError(
+                    f"staged {path} must hold bytes with SHA-256 {named}, got {actual}"
+                )
+            self._store.put(public_key(path), data)
 
     def _public_index(self) -> PublishIndex:
         key = public_key(INDEX_PATH)

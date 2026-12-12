@@ -18,6 +18,8 @@ STAGING_PREFIX = "staging/"
 PUBLIC_PREFIX = "public/"
 INDEX_PATH = "index.json"
 """The manifest listing every published date and file."""
+CONFIG_FOLDER = "config/"
+"""Where the detection configs that published rows name are published."""
 
 
 class Layer(StrEnum):
@@ -35,6 +37,11 @@ class FileKind(StrEnum):
 def published_path(layer: Layer, kind: FileKind, date: dt.date) -> str:
     """Return the path a date's file has in staging and in the public store."""
     return f"{layer}/{kind}/{date.isoformat()}.parquet"
+
+
+def config_path(sha256: str) -> str:
+    """Return the published path of the detection config whose bytes have SHA256."""
+    return f"{CONFIG_FOLDER}{sha256}.toml"
 
 
 def staging_key(path: str) -> str:

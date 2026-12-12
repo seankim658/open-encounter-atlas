@@ -6,7 +6,15 @@ import re
 from pathlib import Path
 
 import pytest
-from publish_kit import DATE, event_key, point, save_advisory_outputs, save_gap_manifest
+from publish_kit import (
+    DATE,
+    PUBLISH_CONFIG_SHA256,
+    RA_CONFIG_SHA256,
+    event_key,
+    point,
+    save_advisory_outputs,
+    save_gap_manifest,
+)
 
 from atlas_publish.builder import DateBuilder, PublishContext
 from atlas_publish.release import Finisher, ReleaseError, ReleaseSettingsError, released_layers
@@ -20,7 +28,7 @@ CRJ = event_key("a71aa5")
 NOW = dt.datetime(2026, 11, 30, 7, 0, tzinfo=dt.UTC)
 CONTEXT = PublishContext(
     clip_row_group_rows=4096,
-    config_sha256="d" * 64,
+    config_sha256=PUBLISH_CONFIG_SHA256,
     pipeline_version="0.1.0+abc1234",
     memory_limit_mb=256,
 )
@@ -59,7 +67,7 @@ def test_a_staged_date_records_each_files_rows_size_and_digest(stores: Stores) -
     stores.stage()
     entry = parse_date_entry(stores.private.get("publish/ra/2026-11-29.json"), "entry")
     assert entry.source_release == "v2026.11.29-planes-readsb-prod-0"
-    assert entry.config_sha256 == "d" * 64
+    assert entry.config_sha256 == PUBLISH_CONFIG_SHA256
     for published in entry.files:
         data = stores.private.get(f"staging/{published.path}")
         assert published.bytes == len(data)
@@ -105,6 +113,8 @@ def test_a_released_layer_is_copied_with_its_index(stores: Stores) -> None:
     save_gap_manifest(stores.store, MISSING_DATE, SourceStatus.MISSING)
     summary = stores.finish(frozenset({Layer.RA}))
     assert sorted(stores.public_keys()) == [
+        f"config/{PUBLISH_CONFIG_SHA256}.toml",
+        f"config/{RA_CONFIG_SHA256}.toml",
         "index.json",
         "ra/clips/2026-11-29.parquet",
         "ra/events/2026-11-29.parquet",
@@ -161,3 +171,20 @@ def test_an_unknown_layer_is_refused() -> None:
 def _with_new_pipeline(stores: Stores) -> bytes:
     entry = parse_date_entry(stores.private.get("publish/ra/2026-11-29.json"), "entry")
     return entry.model_copy(update={"pipeline_version": "0.1.0+def5678"}).to_json()
+
+
+def test_a_config_already_public_is_not_copied_again(stores: Stores) -> None:
+    stores.stage()
+    stores.public.put(f"config/{RA_CONFIG_SHA256}.toml", b"already here")
+    stores.finish(frozenset({Layer.RA}))
+    assert stores.public.get(f"config/{RA_CONFIG_SHA256}.toml") == b"already here"
+
+
+def test_a_staged_config_that_differs_from_its_name_is_not_released(stores: Stores) -> None:
+    stores.stage()
+    stores.private.put(f"staging/config/{RA_CONFIG_SHA256}.toml", b"changed")
+    with pytest.raises(ReleaseError, match=f"must hold bytes with SHA-256 {RA_CONFIG_SHA256}"):
+        stores.finish(frozenset({Layer.RA}))
+    public = stores.public_keys()
+    assert f"config/{RA_CONFIG_SHA256}.toml" not in public
+    assert "index.json" not in public

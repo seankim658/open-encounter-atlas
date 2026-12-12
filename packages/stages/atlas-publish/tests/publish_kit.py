@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
@@ -21,6 +22,10 @@ MIDNIGHT = 1795910400.0
 EXTRACTED_AT = dt.datetime(2026, 11, 30, 6, 30, tzinfo=dt.UTC)
 EVENTS_BUILT_AT = dt.datetime(2026, 11, 30, 6, 40, tzinfo=dt.UTC)
 RELEASE_TAG = "v2026.11.29-planes-readsb-prod-0"
+RA_CONFIG = b"# the config the advisory stage ran with\n"
+PUBLISH_CONFIG = b"# the config publishing runs with\n"
+RA_CONFIG_SHA256 = hashlib.sha256(RA_CONFIG).hexdigest()
+PUBLISH_CONFIG_SHA256 = hashlib.sha256(PUBLISH_CONFIG).hexdigest()
 
 
 def event_key(address: str, seconds: float = 7114.2) -> str:
@@ -39,6 +44,7 @@ def point(address: str, keys: Sequence[str], seconds: float) -> dict[str, object
         "lon": -81.0,
         "baro_altitude_ft": 7000,
         "source_release": RELEASE_TAG,
+        "config_sha256": RA_CONFIG_SHA256,
     }
 
 
@@ -48,14 +54,25 @@ def track(address: str, keys: Sequence[str], count: int) -> list[dict[str, objec
 
 
 def write_event_file(path: Path, keys: Iterable[str], scratch: Path) -> None:
-    rows = [{"date": DATE.isoformat(), "event_key": key} for key in keys]
+    rows = [
+        {"date": DATE.isoformat(), "event_key": key, "config_sha256": RA_CONFIG_SHA256}
+        for key in keys
+    ]
     with connect(256, scratch / "spill") as connection:
         write_rows(connection, rows, RA_EVENT_COLUMNS, path)
 
 
 def write_message_file(path: Path, keys: Iterable[str], scratch: Path) -> None:
     """Write one message for each event of KEYS."""
-    rows = [{"date": DATE.isoformat(), "event_key": key, "advisory": "Climb"} for key in keys]
+    rows = [
+        {
+            "date": DATE.isoformat(),
+            "event_key": key,
+            "advisory": "Climb",
+            "config_sha256": RA_CONFIG_SHA256,
+        }
+        for key in keys
+    ]
     with connect(256, scratch / "spill") as connection:
         write_rows(connection, rows, RA_MESSAGE_COLUMNS, path)
 
@@ -110,6 +127,8 @@ def save_advisory_outputs(
     store.put(ra_events_key(DATE), (scratch / "kit-events.parquet").read_bytes())
     write_message_file(scratch / "kit-messages.parquet", keys, scratch)
     store.put(ra_messages_key(DATE), (scratch / "kit-messages.parquet").read_bytes())
+    store.put(f"configs/{RA_CONFIG_SHA256}.toml", RA_CONFIG)
+    store.put(f"configs/{PUBLISH_CONFIG_SHA256}.toml", PUBLISH_CONFIG)
     save_record(store, "extract", EXTRACTED_AT)
     save_record(store, "ra", EVENTS_BUILT_AT)
 
