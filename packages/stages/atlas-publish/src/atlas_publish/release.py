@@ -1,7 +1,9 @@
-"""Write the staging index and copy released layers to the public store.
+"""Write the staging index and data dictionary, and copy released layers to the public store.
 
 The staging index lists every staged date, and every date whose source is
-missing or failed, so a maintainer can review it before any release. A
+missing or failed, so a maintainer can review it before any release. The
+data dictionary is staged beside it on every run, from the copy that ships
+with the code, and copied with any released layer. A
 released layer's dates are copied to the public store whenever their
 staged entry differs from the one the public index lists, with every
 staged detection config the public store lacks. The public index is
@@ -9,8 +11,8 @@ written last, so it never names a file that is not there yet. Until a
 layer is released, nothing is written to the public store.
 
 Each public file is served with its content type and a cache lifetime.
-The index and daily files change when a date is rebuilt, so readers keep
-them for minutes and then check their ETag again. A config never changes
+The index, the dictionary and the daily files can change on any run, so
+readers keep them for minutes and then check their ETag again. A config never changes
 under its SHA-256, so readers keep it for good.
 """
 
@@ -22,6 +24,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from atlas_records.manifests import load_manifest
+from atlas_schemas.dictionary import data_dictionary
 from atlas_schemas.manifest import SourceStatus
 from atlas_schemas.publish_index import (
     DateEntry,
@@ -31,7 +34,14 @@ from atlas_schemas.publish_index import (
     parse_date_entry,
     parse_index,
 )
-from atlas_schemas.published import CONFIG_FOLDER, INDEX_PATH, Layer, public_key, staging_key
+from atlas_schemas.published import (
+    CONFIG_FOLDER,
+    DATA_DICTIONARY_PATH,
+    INDEX_PATH,
+    Layer,
+    public_key,
+    staging_key,
+)
 from atlas_storage.store import ObjectNotFoundError, ObjectStore, ServingHeaders
 
 ENTRY_FOLDER = "publish/"
@@ -40,6 +50,7 @@ CHANGING = "public, max-age=300"
 IMMUTABLE = "public, max-age=31536000, immutable"
 SERVING_HEADERS = {
     ".json": ServingHeaders("application/json; charset=utf-8", CHANGING),
+    ".md": ServingHeaders("text/markdown; charset=utf-8", CHANGING),
     ".parquet": ServingHeaders("application/vnd.apache.parquet", CHANGING),
     ".toml": ServingHeaders("text/plain; charset=utf-8", IMMUTABLE),
 }
@@ -96,6 +107,7 @@ class Finisher:
         staged = self._staged_entries()
         gaps = self._gap_entries({(entry.date, entry.layer) for entry in staged})
         entries = staged + gaps
+        self._store.put(staging_key(DATA_DICTIONARY_PATH), data_dictionary())
         self._store.put(staging_key(INDEX_PATH), make_index(entries, now).to_json())
         copied = 0
         if self._released:
@@ -122,6 +134,9 @@ class Finisher:
     ) -> int:
         changed = self._changed(staged)
         self._copy_configs()
+        dictionary = self._store.get(staging_key(DATA_DICTIONARY_PATH))
+        headers = serving_headers(DATA_DICTIONARY_PATH)
+        self._store.put(public_key(DATA_DICTIONARY_PATH), dictionary, headers)
         for entry in changed:
             for published in entry.files:
                 self._copy(published)

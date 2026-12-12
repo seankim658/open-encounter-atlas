@@ -24,6 +24,7 @@ from atlas_publish.release import (
     released_layers,
     serving_headers,
 )
+from atlas_schemas.dictionary import data_dictionary
 from atlas_schemas.manifest import SourceStatus
 from atlas_schemas.publish_index import parse_date_entry, parse_index
 from atlas_schemas.published import Layer
@@ -112,6 +113,13 @@ def test_staging_index_lists_staged_dates_and_dates_without_source_data(stores: 
     ]
 
 
+def test_every_run_stages_the_data_dictionary_the_code_ships(stores: Stores) -> None:
+    stores.finish()
+    assert stores.private.get("staging/data-dictionary.md") == data_dictionary()
+    index = parse_index(stores.private.get("staging/index.json"), "index")
+    assert index.data_dictionary == "data-dictionary.md"
+
+
 def test_an_ok_date_not_yet_staged_is_left_out_of_the_index(stores: Stores) -> None:
     save_advisory_outputs(
         stores.store, [CRJ], [point("a71aa5", [CRJ], 7114.0)], stores.root / "kit"
@@ -134,6 +142,7 @@ def test_a_released_layer_is_copied_with_its_index(stores: Stores) -> None:
     assert sorted(stores.public_keys()) == [
         f"config/{PUBLISH_CONFIG_SHA256}.toml",
         f"config/{RA_CONFIG_SHA256}.toml",
+        "data-dictionary.md",
         "index.json",
         "ra/clips/2026-11-29.parquet",
         "ra/events/2026-11-29.parquet",
@@ -229,6 +238,7 @@ def test_every_public_file_is_served_with_its_type_and_cache_lifetime(stores: St
         "ra/events/2026-11-29.parquet": ("application/vnd.apache.parquet", changing),
         "ra/messages/2026-11-29.parquet": ("application/vnd.apache.parquet", changing),
         "ra/clips/2026-11-29.parquet": ("application/vnd.apache.parquet", changing),
+        "data-dictionary.md": ("text/markdown; charset=utf-8", changing),
         "index.json": ("application/json; charset=utf-8", changing),
     }
 

@@ -19,7 +19,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationErro
 
 from atlas_schemas.errors import SchemaError, describe_validation_error
 from atlas_schemas.manifest import Sha256Hex, SourceStatus
-from atlas_schemas.published import FileKind, Layer
+from atlas_schemas.published import DATA_DICTIONARY_PATH, FileKind, Layer
 
 LICENCE = "ODbL 1.0"
 ATTRIBUTION = "adsb.lol contributors"
@@ -90,6 +90,7 @@ class PublishIndex(BaseModel):
     licence: str = LICENCE
     attribution: str = ATTRIBUTION
     notice: str = NOTICE
+    data_dictionary: str = DATA_DICTIONARY_PATH
     entries: tuple[DateEntry, ...]
 
     @model_validator(mode="after")

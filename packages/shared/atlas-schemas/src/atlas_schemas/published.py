@@ -18,6 +18,8 @@ STAGING_PREFIX = "staging/"
 PUBLIC_PREFIX = "public/"
 INDEX_PATH = "index.json"
 """The manifest listing every published date and file."""
+DATA_DICTIONARY_PATH = "data-dictionary.md"
+"""The document describing every published file and column."""
 CONFIG_FOLDER = "config/"
 """Where the detection configs that published rows name are published."""
 
