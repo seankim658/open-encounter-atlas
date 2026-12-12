@@ -18,6 +18,10 @@ Run every check (lint, format, types, dependencies, import rules, licenses and t
 bash scripts/check.sh
 ```
 
+## The site
+
+The website lives in `site/`, a SvelteKit project managed with pnpm. `site/README.md` describes how to run it. The check script checks it with the pipeline, and `bash scripts/check.sh --packages site` checks it alone.
+
 ## Running fetch
 
 `atlas-fetch` records which adsb.lol release serves each date, in `sources/{date}.json` in private storage. Settings come from the environment. `.env.example` lists them, and its defaults keep everything in `data/` on your machine.

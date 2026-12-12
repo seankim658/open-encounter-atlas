@@ -16,9 +16,9 @@ dist/
 .ruff_cache/
 .import_linter_cache/
 
-# Local pipeline data and scratch space
-data/
-scratch/
+# Local pipeline data and scratch space, at the repository root only
+/data/
+/scratch/
 
 # uv-managed Python for a deployed checkout
 .python/

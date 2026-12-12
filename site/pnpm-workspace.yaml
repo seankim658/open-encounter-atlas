@@ -1,0 +1,6 @@
+engineStrict: true
+# Only these packages may run install scripts.
+onlyBuiltDependencies:
+  - esbuild
+# Install no package version released less than a day ago, in minutes.
+minimumReleaseAge: 1440
