@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { distanceNm, EARTH_RADIUS_NM, FEET_PER_NM, separation, type Fix } from './geometry';
+import {
+	bearingDeg,
+	distanceNm,
+	EARTH_RADIUS_NM,
+	FEET_PER_NM,
+	midpoint,
+	separation,
+	type Fix
+} from './geometry';
 
 function fix(overrides: Partial<Fix> = {}): Fix {
 	return { lat: 35, lon: -81, altitudeFt: 5000, gapS: 0, ...overrides };
@@ -33,5 +41,40 @@ describe('separation', () => {
 
 	it('keeps the longer of the two gaps', () => {
 		expect(separation(fix({ gapS: 4 }), fix({ gapS: 12.5 })).maxGapS).toBe(12.5);
+	});
+});
+
+describe('bearingDeg', () => {
+	it('gives the four compass points along meridians and the equator', () => {
+		expect(bearingDeg(35, -81, 36, -81)).toBeCloseTo(0, 9);
+		expect(bearingDeg(0, -81, 0, -80)).toBeCloseTo(90, 9);
+		expect(bearingDeg(36, -81, 35, -81)).toBeCloseTo(180, 9);
+		expect(bearingDeg(0, -80, 0, -81)).toBeCloseTo(270, 9);
+	});
+
+	it('starts a course due east away from the equator slightly north of east', () => {
+		// A great circle heading east from 35° N curves back toward the equator.
+		expect(bearingDeg(35, -81, 35, -80)).toBeCloseTo(89.7132, 4);
+	});
+
+	it('gives no bearing between a position and itself', () => {
+		expect(bearingDeg(35, -81, 35, -81)).toBeNull();
+	});
+});
+
+describe('midpoint', () => {
+	it('lies halfway along the great circle between two positions', () => {
+		const middle = midpoint({ lat: 35, lon: -81 }, { lat: 35.2, lon: -80.6 });
+
+		expect(distanceNm(35, -81, middle.lat, middle.lon)).toBeCloseTo(
+			distanceNm(middle.lat, middle.lon, 35.2, -80.6),
+			9
+		);
+		expect(middle.lat).toBeCloseTo(35.100164, 6);
+		expect(middle.lon).toBeCloseTo(-80.800245, 6);
+	});
+
+	it('is the position itself when both are the same', () => {
+		expect(midpoint({ lat: 35, lon: -81 }, { lat: 35, lon: -81 })).toEqual({ lat: 35, lon: -81 });
 	});
 });
