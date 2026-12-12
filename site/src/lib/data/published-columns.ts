@@ -61,5 +61,26 @@ export const MESSAGE_COLUMNS = {
 	...PROVENANCE
 } as const;
 
+export const CLIP_COLUMNS = {
+	date: required('date'),
+	address: required('string'),
+	event_key: required('string'),
+	time_utc: required('timestamp, UTC'),
+	lat: required('double'),
+	lon: required('double'),
+	baro_altitude_ft: nullable('int32'),
+	on_ground: required('boolean'),
+	geom_altitude_ft: nullable('int32'),
+	ground_speed_kt: nullable('double'),
+	track_deg: nullable('double'),
+	baro_rate_fpm: nullable('int32'),
+	position_source: nullable('string'),
+	...PROVENANCE
+} as const;
+
 export type EventRow = RowOf<typeof EVENT_COLUMNS>;
 export type MessageRow = RowOf<typeof MESSAGE_COLUMNS>;
+export type ClipRow = RowOf<typeof CLIP_COLUMNS>;
+
+/** The columns every published row records where it came from. */
+export type Provenance = RowOf<typeof PROVENANCE> & { date: string };

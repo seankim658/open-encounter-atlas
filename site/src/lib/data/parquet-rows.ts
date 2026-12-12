@@ -9,10 +9,25 @@
  *
  * Dates are read as YYYY-MM-DD text and UTC timestamps as milliseconds since
  * the UNIX epoch, with any microseconds kept as a fraction.
+ *
+ * A file is read from its footer, then only the row groups a filter can
+ * match, so a file read by range requests costs only the parts it needs.
  */
 
-import { parquetMetadata, parquetReadObjects, parquetSchema } from 'hyparquet';
-import type { FileMetaData, ParquetParsers, SchemaElement, SchemaTree } from 'hyparquet';
+import {
+	cachedAsyncBuffer,
+	parquetMetadataAsync,
+	parquetReadObjects,
+	parquetSchema
+} from 'hyparquet';
+import type {
+	AsyncBuffer,
+	FileMetaData,
+	ParquetParsers,
+	ParquetQueryFilter,
+	SchemaElement,
+	SchemaTree
+} from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 import { PublishedDataError } from './errors';
 
@@ -61,29 +76,61 @@ const PARSERS: Partial<ParquetParsers> = {
 	dateFromDays: (days: number) => new Date(days * MILLISECONDS_PER_DAY).toISOString().slice(0, 10)
 };
 
-/** Read every row of BYTES, the whole Parquet file at PATH, through COLUMNS. */
+/**
+ * How much of a file's end to fetch first for its footer. A file this small
+ * is fetched whole in that one request. A larger footer takes a second.
+ */
+export const FOOTER_FETCH_BYTES = 64 * 1024;
+
+export interface ReadOptions {
+	/** The file's published path, to name it in errors. */
+	path: string;
+	/** Read only rows this matches, skipping row groups whose statistics rule it out. */
+	filter?: ParquetQueryFilter;
+	footerFetchBytes?: number;
+}
+
+/** Read the rows of FILE, a Parquet file, through COLUMNS. */
 export async function readParquetRows<S extends ColumnSpecs>(
-	bytes: ArrayBuffer,
+	file: AsyncBuffer,
 	columns: S,
-	path: string
+	options: ReadOptions
 ): Promise<RowOf<S>[]> {
-	let metadata: FileMetaData;
-	try {
-		metadata = parquetMetadata(bytes);
-	} catch (error) {
-		throw new PublishedDataError(`${path} must be a Parquet file, but it does not parse`, {
-			cause: error
-		});
-	}
+	const { path, filter, footerFetchBytes = FOOTER_FETCH_BYTES } = options;
+	// cachedAsyncBuffer calls slice detached from FILE, so it is bound here.
+	const bound: AsyncBuffer = {
+		byteLength: file.byteLength,
+		slice: (start, end) => file.slice(start, end)
+	};
+	const source = cachedAsyncBuffer(bound, { minSize: footerFetchBytes });
+	const metadata = await readMetadata(source, path, footerFetchBytes);
 	checkColumns(metadata, columns, path);
 	const rows = await parquetReadObjects({
-		file: bytes,
+		file: source,
 		metadata,
 		columns: Object.keys(columns),
+		filter,
 		compressors,
 		parsers: PARSERS
 	});
 	return rows.map((row, index) => checkRow(row, columns, `${path} row ${String(index)}`));
+}
+
+async function readMetadata(
+	source: AsyncBuffer,
+	path: string,
+	footerFetchBytes: number
+): Promise<FileMetaData> {
+	try {
+		return await parquetMetadataAsync(source, { initialFetchSize: footerFetchBytes });
+	} catch (error) {
+		if (error instanceof PublishedDataError) {
+			throw error;
+		}
+		throw new PublishedDataError(`${path} must be a Parquet file, but it does not parse`, {
+			cause: error
+		});
+	}
 }
 
 /** Fail unless METADATA's file holds every column of COLUMNS at its type. */

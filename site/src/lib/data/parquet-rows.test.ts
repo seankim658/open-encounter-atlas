@@ -15,11 +15,9 @@ async function fixtureBytes(path: string): Promise<ArrayBuffer> {
 
 describe('readParquetRows', () => {
 	it('reads the published events as the dictionary documents them', async () => {
-		const events = await readParquetRows(
-			await fixtureBytes(EVENTS_PATH),
-			EVENT_COLUMNS,
-			EVENTS_PATH
-		);
+		const events = await readParquetRows(await fixtureBytes(EVENTS_PATH), EVENT_COLUMNS, {
+			path: EVENTS_PATH
+		});
 
 		expect(events.map((event) => event.event_key)).toEqual([
 			CHARLOTTE,
@@ -40,11 +38,9 @@ describe('readParquetRows', () => {
 	});
 
 	it('reads empty values as null and an empty list as a list', async () => {
-		const events = await readParquetRows(
-			await fixtureBytes(EVENTS_PATH),
-			EVENT_COLUMNS,
-			EVENTS_PATH
-		);
+		const events = await readParquetRows(await fixtureBytes(EVENTS_PATH), EVENT_COLUMNS, {
+			path: EVENTS_PATH
+		});
 
 		const unpaired = events.find((event) => event.event_key === UNPAIRED);
 
@@ -58,11 +54,9 @@ describe('readParquetRows', () => {
 	});
 
 	it('reads every message of the published events, in time order within each', async () => {
-		const messages = await readParquetRows(
-			await fixtureBytes(MESSAGES_PATH),
-			MESSAGE_COLUMNS,
-			MESSAGES_PATH
-		);
+		const messages = await readParquetRows(await fixtureBytes(MESSAGES_PATH), MESSAGE_COLUMNS, {
+			path: MESSAGES_PATH
+		});
 
 		expect(messages).toHaveLength(109);
 		const charlotte = messages.filter((message) => message.event_key === CHARLOTTE);
@@ -74,17 +68,17 @@ describe('readParquetRows', () => {
 	it('leaves columns it was not asked for unread', async () => {
 		const columns = { event_key: required('string') };
 
-		const [row] = await readParquetRows(await fixtureBytes(EVENTS_PATH), columns, EVENTS_PATH);
+		const [row] = await readParquetRows(await fixtureBytes(EVENTS_PATH), columns, {
+			path: EVENTS_PATH
+		});
 
 		expect(row).toEqual({ event_key: CHARLOTTE });
 	});
 
 	it('refuses a file without a declared column', async () => {
-		const reading = readParquetRows(
-			await fixtureBytes(MESSAGES_PATH),
-			EVENT_COLUMNS,
-			MESSAGES_PATH
-		);
+		const reading = readParquetRows(await fixtureBytes(MESSAGES_PATH), EVENT_COLUMNS, {
+			path: MESSAGES_PATH
+		});
 
 		await expect(reading).rejects.toThrow(
 			'ra/messages/2026-11-29.parquet must have a encounter_key column, but has none'
@@ -95,7 +89,7 @@ describe('readParquetRows', () => {
 		const columns = { address: required('int32') };
 
 		await expect(
-			readParquetRows(await fixtureBytes(EVENTS_PATH), columns, EVENTS_PATH)
+			readParquetRows(await fixtureBytes(EVENTS_PATH), columns, { path: EVENTS_PATH })
 		).rejects.toThrow('column address must be int32, but is BYTE_ARRAY (UTF8)');
 	});
 
@@ -103,7 +97,7 @@ describe('readParquetRows', () => {
 		const columns = { start_utc: required('double') };
 
 		await expect(
-			readParquetRows(await fixtureBytes(EVENTS_PATH), columns, EVENTS_PATH)
+			readParquetRows(await fixtureBytes(EVENTS_PATH), columns, { path: EVENTS_PATH })
 		).rejects.toThrow('column start_utc must be double, but is INT64 (TIMESTAMP)');
 	});
 
@@ -111,7 +105,7 @@ describe('readParquetRows', () => {
 		const columns = { encounter_key: required('string') };
 
 		await expect(
-			readParquetRows(await fixtureBytes(EVENTS_PATH), columns, EVENTS_PATH)
+			readParquetRows(await fixtureBytes(EVENTS_PATH), columns, { path: EVENTS_PATH })
 		).rejects.toThrow(
 			'ra/events/2026-11-29.parquet row 2 must have a encounter_key, but it is empty'
 		);
@@ -120,7 +114,7 @@ describe('readParquetRows', () => {
 	it('refuses bytes that are not Parquet', async () => {
 		const bytes = new TextEncoder().encode('not parquet').buffer;
 
-		await expect(readParquetRows(bytes, EVENT_COLUMNS, 'x.parquet')).rejects.toThrow(
+		await expect(readParquetRows(bytes, EVENT_COLUMNS, { path: 'x.parquet' })).rejects.toThrow(
 			PublishedDataError
 		);
 	});

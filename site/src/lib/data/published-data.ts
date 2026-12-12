@@ -1,20 +1,25 @@
 /**
  * The site's one way into the published files at a data address.
  *
- * Each read checks what it fetches: the index's fields, each file's size and
- * SHA-256 against the index, and each file's columns against the data
- * dictionary.
+ * Each read checks what it fetches: the index's fields, each file's columns
+ * against the data dictionary, and each row's provenance against its date's
+ * entry. A file read whole must have the size and SHA-256 the index lists.
+ * A clip file is read in parts, so it must instead keep the listed size and
+ * one version throughout the read.
  */
 
 import { fetchDetectionConfig, type DetectionConfig } from './detection-config';
 import { FileChangedError } from './errors';
 import { fetchJson, fetchVerified, type Fetcher } from './fetch-file';
-import { readParquetRows, type ColumnSpecs, type RowOf } from './parquet-rows';
+import { FOOTER_FETCH_BYTES, readParquetRows, type ColumnSpecs, type RowOf } from './parquet-rows';
 import {
+	CLIP_COLUMNS,
 	EVENT_COLUMNS,
 	MESSAGE_COLUMNS,
+	type ClipRow,
 	type EventRow,
-	type MessageRow
+	type MessageRow,
+	type Provenance
 } from './published-columns';
 import {
 	fileOfKind,
@@ -23,16 +28,24 @@ import {
 	type OkEntry,
 	type PublishIndex
 } from './publish-index';
+import { RangeFile } from './range-file';
 import { dataFileUrl } from './source';
+
+export interface PublishedDataOptions {
+	/** How much of a clip file's end to fetch first for its footer. */
+	footerFetchBytes?: number;
+}
 
 export class PublishedData {
 	readonly #base: URL;
 	readonly #fetcher: Fetcher;
+	readonly #footerFetchBytes: number;
 
 	/** Read the files under BASE, a data address from dataBaseUrl, fetching with FETCHER. */
-	constructor(base: URL, fetcher: Fetcher) {
+	constructor(base: URL, fetcher: Fetcher, options: PublishedDataOptions = {}) {
 		this.#base = base;
 		this.#fetcher = fetcher;
+		this.#footerFetchBytes = options.footerFetchBytes ?? FOOTER_FETCH_BYTES;
 	}
 
 	/** Fetch and check the index. */
@@ -42,12 +55,29 @@ export class PublishedData {
 
 	/** Fetch and read the events file ENTRY lists. */
 	async events(entry: OkEntry, init?: RequestInit): Promise<EventRow[]> {
-		return this.#rows(entry, 'events', EVENT_COLUMNS, init);
+		return this.#wholeFileRows(entry, 'events', EVENT_COLUMNS, init);
 	}
 
 	/** Fetch and read the messages file ENTRY lists. */
 	async messages(entry: OkEntry, init?: RequestInit): Promise<MessageRow[]> {
-		return this.#rows(entry, 'messages', MESSAGE_COLUMNS, init);
+		return this.#wholeFileRows(entry, 'messages', MESSAGE_COLUMNS, init);
+	}
+
+	/**
+	 * Read the clip points of the event EVENT_KEY from the clip file ENTRY
+	 * lists, fetching only the file's footer and the row groups that can hold
+	 * the event. The points come sorted by address, then time.
+	 */
+	async clips(entry: OkEntry, eventKey: string, init?: RequestInit): Promise<ClipRow[]> {
+		const file = fileOfKind(entry, 'clips');
+		const source = new RangeFile(this.#fetcher, this.#url(file.path), file.bytes, init);
+		const rows = await readParquetRows(source, CLIP_COLUMNS, {
+			path: file.path,
+			filter: { event_key: { $eq: eventKey } },
+			footerFetchBytes: this.#footerFetchBytes
+		});
+		checkProvenance(rows, entry, file.path);
+		return rows;
 	}
 
 	/** Fetch the detection config ENTRY's files were published with. */
@@ -55,7 +85,7 @@ export class PublishedData {
 		return fetchDetectionConfig(this.#fetcher, this.#base, entry.config_sha256, init);
 	}
 
-	async #rows<S extends ColumnSpecs>(
+	async #wholeFileRows<S extends ColumnSpecs>(
 		entry: OkEntry,
 		kind: string,
 		columns: S,
@@ -63,12 +93,46 @@ export class PublishedData {
 	): Promise<RowOf<S>[]> {
 		const file = fileOfKind(entry, kind);
 		const bytes = await fetchVerified(this.#fetcher, this.#url(file.path), file, init);
-		return readParquetRows(bytes, columns, file.path);
+		const rows = await readParquetRows(bytes, columns, { path: file.path });
+		checkProvenance(rows, entry, file.path);
+		return rows;
 	}
 
 	#url(path: string): URL {
 		return dataFileUrl(this.#base, path);
 	}
+}
+
+/**
+ * Fail unless every row of ROWS, read from PATH, records the date, source and
+ * build ENTRY names.
+ *
+ * A clip file read in parts has no SHA-256 check, so a stale index naming a
+ * rebuilt file of the same size would otherwise go unnoticed.
+ */
+export function checkProvenance(
+	rows: readonly Readonly<Record<string, unknown>>[],
+	entry: OkEntry,
+	path: string
+): void {
+	const expected: Provenance = {
+		date: entry.date,
+		source_repository: entry.source_repository,
+		source_release: entry.source_release,
+		config_sha256: entry.config_sha256,
+		pipeline_version: entry.pipeline_version
+	};
+	rows.forEach((row, index) => {
+		for (const [name, value] of Object.entries(expected)) {
+			const actual = row[name];
+			if (actual !== value) {
+				throw new FileChangedError(
+					`${path} row ${String(index)} must have the ${name} its index entry names, ` +
+						`${JSON.stringify(value)}, but has ${JSON.stringify(actual)}`
+				);
+			}
+		}
+	});
 }
 
 /**
