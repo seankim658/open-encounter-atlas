@@ -22,9 +22,23 @@ const Seconds = v.pipe(
 	v.gtValue(0, 'must be more than 0')
 );
 
+const Positive = v.pipe(
+	v.number('must be a number'),
+	v.finite('must be a finite number'),
+	v.gtValue(0, 'must be more than 0')
+);
+
 const DetectionConfigSchema = v.object({
+	advisory: v.object(
+		{
+			nearby_nm: Positive,
+			nearby_ft: Positive
+		},
+		'must be a table'
+	),
 	ra: v.object(
 		{
+			cpa_step_seconds: Seconds,
 			cpa_max_gap_seconds: Seconds,
 			rate_offset_seconds: Seconds
 		},

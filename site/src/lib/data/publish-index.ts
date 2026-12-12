@@ -74,6 +74,7 @@ const PublishIndexSchema = v.object({
 export type PublishIndex = v.InferOutput<typeof PublishIndexSchema>;
 export type DateEntry = PublishIndex['entries'][number];
 export type OkEntry = v.InferOutput<typeof OkEntrySchema>;
+export type NoDataEntry = v.InferOutput<typeof NoDataEntrySchema>;
 export type PublishedFile = v.InferOutput<typeof PublishedFileSchema>;
 
 /** Check VALUE, the parsed JSON of index.json, and return it as an index. */
