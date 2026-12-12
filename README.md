@@ -32,7 +32,7 @@ uv run --env-file .env atlas-fetch --nightly
 
 ## Building advisory events
 
-`atlas-extract` keeps each date's advisory messages and the track points around its events, and `atlas-ra` turns them into advisory events in `ra_events/{date}.parquet`. Run them in that order, since `atlas-ra` builds a date only once extraction has built it from the release its manifest names.
+`atlas-extract` keeps each date's advisory messages and the track points around its events, and `atlas-ra` turns them into advisory events in `ra_events/{date}.parquet`, with each kept event's messages in `ra_messages/{date}.parquet`. Run them in that order, since `atlas-ra` builds a date only once extraction has built it from the release its manifest names.
 
 ```bash
 uv run --env-file .env atlas-extract 2026-11-29

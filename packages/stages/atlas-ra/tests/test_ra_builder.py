@@ -92,6 +92,25 @@ def test_charlotte_events_carry_their_encounter_approach_and_rates(
     assert (crj["vertical_rate_start"], crj["vertical_rate_plus_15s"]) == (-880, -1136)
 
 
+def test_kept_events_store_every_message_beside_them(extracted: LocalStore, scratch: Path) -> None:
+    DateBuilder(extracted, context()).build(DATE, scratch, FINISHED)
+    path = scratch / "messages.parquet"
+    path.write_bytes(extracted.get("ra_messages/2026-11-29.parquet"))
+    counts = dict(
+        duckdb.execute(
+            "SELECT event_key, count(*) FROM read_parquet(?) GROUP BY event_key", [str(path)]
+        ).fetchall()
+    )
+    events = event_rows(extracted, scratch)
+    assert sorted(counts) == sorted(events)
+    assert sum(counts.values()) == 109
+    [crj_times] = duckdb.execute(
+        "SELECT min(time_utc), max(time_utc) FROM read_parquet(?) WHERE event_key = ?",
+        [str(path), CRJ_KEY],
+    ).fetchall()
+    assert crj_times == (events[CRJ_KEY]["start_utc"], events[CRJ_KEY]["end_utc"])
+
+
 def test_event_naming_no_threat_is_kept_without_one(extracted: LocalStore, scratch: Path) -> None:
     DateBuilder(extracted, context()).build(DATE, scratch, FINISHED)
     unnamed = event_rows(extracted, scratch)[UNNAMED]
@@ -104,7 +123,8 @@ def test_summary_describes_the_date(extracted: LocalStore, scratch: Path) -> Non
     assert summary.describe(DATE).startswith(
         "ra 2026-11-29: 3 of 10 events kept (5 only clear of conflict, 2 on the ground, "
         "0 no position at the first message, 0 outside the region left out), "
-        "2 paired into encounters, 2 of 2 with a threat have a closest approach, "
+        "109 advisory messages, 2 paired into encounters, "
+        "2 of 2 with a threat have a closest approach, "
     )
 
 
