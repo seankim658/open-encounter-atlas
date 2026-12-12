@@ -15,7 +15,10 @@ export default defineConfig(({ mode }) => ({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter({ fallback: 'index.html' })
+			adapter: adapter({ fallback: 'index.html' }),
+			// Tests build with their own settings, such as a placeholder data address, so they write
+			// to a folder of their own and never disturb a dev server running beside them.
+			outDir: mode === 'test' ? '.svelte-kit-test' : '.svelte-kit'
 		})
 	],
 	test: {
