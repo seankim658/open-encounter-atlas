@@ -3,7 +3,7 @@
 	import { utcClock } from '#lib/format.js';
 	import { nameOf, type EventView } from '#lib/replay/event-view.js';
 
-	let { view }: { view: EventView } = $props();
+	let { view, onjump }: { view: EventView; onjump?: (time: number) => void } = $props();
 
 	function aircraftOf(address: string) {
 		return view.aircraft.find((aircraft) => aircraft.address === address);
@@ -16,6 +16,7 @@
 	</h2>
 	<p class="mb-2.5 text-[13px] leading-snug text-muted-foreground">
 		Each change of advisory, as broadcast, in time order (UTC). Bold rows are this event.
+		{#if onjump}Select a time to jump there.{/if}
 	</p>
 	<Table.Root>
 		<Table.Header>
@@ -35,8 +36,20 @@
 			{#each view.advisories as message (`${message.event_key} ${String(message.time_utc)}`)}
 				{@const aircraft = aircraftOf(message.address)}
 				<Table.Row class={message.event_key === view.event.event_key ? 'font-semibold' : ''}>
-					<Table.Cell class="py-2 pl-0 align-top font-mono text-xs font-normal">
-						{utcClock(message.time_utc, 1)}
+					<Table.Cell class="py-1 pl-0 align-top font-mono text-xs font-normal">
+						{#if onjump}
+							<button
+								type="button"
+								class="min-h-8 cursor-pointer px-1 text-primary underline hover:text-foreground"
+								onclick={() => {
+									onjump(message.time_utc);
+								}}
+							>
+								{utcClock(message.time_utc, 1)}
+							</button>
+						{:else}
+							{utcClock(message.time_utc, 1)}
+						{/if}
 					</Table.Cell>
 					<Table.Cell class="py-2 align-top text-[13px] font-normal whitespace-nowrap">
 						<span class="inline-flex items-center gap-1.5">

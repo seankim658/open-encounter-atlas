@@ -82,6 +82,27 @@ describe('Track.runs', () => {
 	});
 });
 
+describe('Track.drawnFixAt', () => {
+	it('places the aircraft where its line is drawn', () => {
+		const track = new Track([point(0, 5000), point(10, 6000)]);
+
+		expect(track.drawnFixAt(T0 + 5000, 30)?.altitudeFt).toBe(5500);
+	});
+
+	it('has no position inside a gap longer than the limit', () => {
+		const track = new Track([point(0, 5000), point(40, 6000)]);
+
+		expect(track.fixAt(T0 + 20_000)).not.toBeNull();
+		expect(track.drawnFixAt(T0 + 20_000, 30)).toBeNull();
+	});
+
+	it('has no position across a point without an altitude', () => {
+		const track = new Track([point(0, 5000), point(5, null), point(10, 6000)]);
+
+		expect(track.drawnFixAt(T0 + 5000, 30)).toBeNull();
+	});
+});
+
 describe('Track', () => {
 	it('refuses points out of time order', () => {
 		expect(() => new Track([point(5, 5000), point(4, 5000)])).toThrow(

@@ -81,6 +81,21 @@ export class Track {
 		if (current.length > 0) runs.push(current);
 		return runs;
 	}
+
+	/**
+	 * Return the position at TIME only where a line is drawn there, as runs
+	 * draws it, so a replay never shows an aircraft inside a gap.
+	 */
+	drawnFixAt(time: number, maxGapSeconds: number): Fix | null {
+		const drawn = this.runs(maxGapSeconds).some((run) => {
+			const first = run[0];
+			const last = run.at(-1);
+			return (
+				first !== undefined && last !== undefined && first.time_utc <= time && time <= last.time_utc
+			);
+		});
+		return drawn ? this.fixAt(time) : null;
+	}
 }
 
 /** Group an event's clip ROWS into one track per aircraft, by address. */

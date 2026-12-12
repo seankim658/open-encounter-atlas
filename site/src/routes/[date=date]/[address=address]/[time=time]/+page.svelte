@@ -1,15 +1,38 @@
 <script lang="ts">
 	import AdvisoryTable from '#lib/components/replay/AdvisoryTable.svelte';
 	import AircraftPanel from '#lib/components/replay/AircraftPanel.svelte';
+	import AltitudeChart from '#lib/components/replay/AltitudeChart.svelte';
 	import EventHeading from '#lib/components/replay/EventHeading.svelte';
+	import ReplayControls from '#lib/components/replay/ReplayControls.svelte';
 	import SourceSection from '#lib/components/replay/SourceSection.svelte';
 	import { longDate } from '#lib/format.js';
 	import { headline } from '#lib/replay/event-view.js';
+	import { ReplayState } from '#lib/replay/replay-state.svelte.js';
+	import { clipSpan, focusCentre, marksOf } from '#lib/replay/timeline.js';
+	import { tracksByAddress, type Track } from '#lib/replay/track.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	const replay = $derived(data.replay);
+	const tracks = $derived(
+		replay.status === 'ok' ? tracksByAddress(replay.clips) : new Map<string, Track>()
+	);
+	// A new event, as after following a link to its partner, gets a replay of its own.
+	const playback = $derived.by(() => {
+		if (replay.status !== 'ok') return undefined;
+		const clip = clipSpan(replay.clips);
+		if (clip === null) return undefined;
+		const { view } = replay;
+		return new ReplayState(clip, marksOf(view), {
+			start: view.event.start_utc,
+			centre: focusCentre(view)
+		});
+	});
+	$effect(() => {
+		const current = playback;
+		return () => current?.destroy();
+	});
 	const title = $derived(
 		replay.status === 'ok' ? headline(replay.view) : `No data for ${longDate(data.date)}`
 	);
@@ -24,9 +47,24 @@
 		<EventHeading view={replay.view} config={replay.config} />
 		<div class="flex flex-wrap items-start gap-6">
 			<div class="flex min-w-0 flex-[999_1_640px] flex-col gap-4">
-				<AdvisoryTable view={replay.view} />
+				{#if playback}
+					<ReplayControls replay={playback} view={replay.view} {tracks} config={replay.config} />
+					<AltitudeChart replay={playback} view={replay.view} {tracks} config={replay.config} />
+				{:else}
+					<p class="rounded-lg border border-border bg-card p-5 text-[15px] text-ink-soft">
+						No track points were clipped for this event, so it cannot be replayed.
+					</p>
+				{/if}
 			</div>
 			<aside class="flex max-w-[420px] min-w-0 flex-[1_1_360px] flex-col gap-4">
+				<AdvisoryTable
+					view={replay.view}
+					onjump={playback
+						? (time: number) => {
+								playback.seek(time);
+							}
+						: undefined}
+				/>
 				<AircraftPanel view={replay.view} config={replay.config} />
 			</aside>
 		</div>
