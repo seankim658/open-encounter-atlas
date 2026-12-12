@@ -4,3 +4,10 @@ onlyBuiltDependencies:
   - esbuild
 # Install no package version released less than a day ago, in minutes.
 minimumReleaseAge: 1440
+# bits-ui depends on runed 0.35, which names SvelteKit 2 as an optional peer.
+# runed uses SvelteKit only in its runed/kit entry point, which nothing here
+# loads, so SvelteKit 3 is accepted for it. Remove this once bits-ui depends
+# on runed 0.38 or later, which names SvelteKit 3 itself.
+peerDependencyRules:
+  allowedVersions:
+    runed>@sveltejs/kit: '3'
