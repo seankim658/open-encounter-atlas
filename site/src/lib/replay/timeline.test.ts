@@ -7,6 +7,7 @@ import {
 	gapsOf,
 	jumpsOf,
 	keyAction,
+	markNear,
 	marksOf,
 	relativeLabel,
 	windowFor,
@@ -111,6 +112,28 @@ describe('adjacentMark', () => {
 	it('finds nothing past either end', () => {
 		expect(adjacentMark(marks, T0 + 60_000, 1)).toBeUndefined();
 		expect(adjacentMark(marks, T0 - 1, -1)).toBeUndefined();
+	});
+});
+
+describe('markNear', () => {
+	const marks = marksOf(view());
+	// One pixel for each 100 ms after T0.
+	const toX = (time: number) => (time - T0) / 100;
+
+	it('finds the mark nearest the pointer within reach', () => {
+		expect(markNear(marks, 208, toX, 6)?.time).toBe(T0 + 21_000);
+	});
+
+	it('picks the closer of two marks inside reach', () => {
+		expect(markNear(marks, 2, toX, 6)?.time).toBe(T0 + 300);
+	});
+
+	it('finds nothing beyond reach', () => {
+		expect(markNear(marks, 100, toX, 6)).toBeUndefined();
+	});
+
+	it('finds nothing among no marks', () => {
+		expect(markNear([], 0, toX, 6)).toBeUndefined();
 	});
 });
 

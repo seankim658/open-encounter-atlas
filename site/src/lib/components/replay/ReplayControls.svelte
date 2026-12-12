@@ -22,6 +22,7 @@
 		gapsOf,
 		jumpsOf,
 		keyAction,
+		markNear,
 		relativeLabel,
 		SPEEDS,
 		type Mark
@@ -123,6 +124,11 @@
 	}
 
 	function onKeydown(keyboard: KeyboardEvent): void {
+		if (keyboard.key === 'Enter' && hovered !== undefined) {
+			keyboard.preventDefault();
+			replay.seek(hovered.time);
+			return;
+		}
 		const action = keyAction(keyboard.key, keyboard.shiftKey);
 		if (action === undefined) return;
 		keyboard.preventDefault();
@@ -130,11 +136,13 @@
 	}
 
 	function onPointerMove(pointer: PointerEvent): void {
-		const pointerX = pointer.offsetX;
-		const nearest = marks
-			.map((mark) => ({ mark, distance: Math.abs(x(mark.time) - pointerX) }))
-			.sort((a, b) => a.distance - b.distance)[0];
-		hovered = nearest && nearest.distance <= HOVER_DISTANCE ? nearest.mark : undefined;
+		hovered = markNear(marks, pointer.offsetX, x, HOVER_DISTANCE);
+	}
+
+	// The range input has already set the time under the pointer, which lands
+	// between marks, so a click on a hovered mark moves to the mark itself.
+	function onClick(): void {
+		if (hovered !== undefined) replay.seek(hovered.time);
 	}
 
 	function aircraftName(address: string): string {
@@ -313,6 +321,7 @@
 				replay.seek(Number(input.currentTarget.value));
 			}}
 			onkeydown={onKeydown}
+			onclick={onClick}
 			onpointermove={onPointerMove}
 			onpointerleave={() => {
 				hovered = undefined;

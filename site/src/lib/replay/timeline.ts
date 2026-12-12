@@ -117,6 +117,28 @@ export function adjacentMark(
 	return times.filter((time) => time < now).at(-1);
 }
 
+/**
+ * Return the mark drawn nearest POINTER_X, or undefined when none is within
+ * REACH pixels. TO_X places a time on the same axis as the pointer.
+ */
+export function markNear(
+	marks: readonly Mark[],
+	pointerX: number,
+	toX: (time: number) => number,
+	reach: number
+): Mark | undefined {
+	let nearest: Mark | undefined;
+	let nearestDistance = Infinity;
+	for (const mark of marks) {
+		const distance = Math.abs(toX(mark.time) - pointerX);
+		if (distance < nearestDistance) {
+			nearest = mark;
+			nearestDistance = distance;
+		}
+	}
+	return nearestDistance <= reach ? nearest : undefined;
+}
+
 /** Return what a key pressed on the scrubber does, or undefined to leave it to the browser. */
 export function keyAction(key: string, shiftKey: boolean): KeyAction | undefined {
 	switch (key) {
