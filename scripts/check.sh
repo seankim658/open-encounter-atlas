@@ -11,6 +11,9 @@ readonly PROJECT="atlas"
 # Each package is a folder holding one of these manifests. The package's name is
 # its folder's name.
 readonly MANIFEST_GLOB="packages/*/*/pyproject.toml"
+# The site, checked with its own tools, and the name --packages calls it by.
+readonly SITE_DIR="site"
+readonly SITE_NAME="site"
 # Lines of a failed step's log shown in the terminal.
 readonly TAIL_LINES=60
 # -----------------------------------------------------------------------------
@@ -22,20 +25,24 @@ usage: bash scripts/check.sh [--parallel] [--packages a,b] [--help]
 Run every check on the whole repository, or with --packages on chosen packages,
 and print one line per step with the time it took. The steps are lint, format,
 mypy, deps (declared versus imported dependencies), imports (architecture
-rules), licenses (runtime dependencies only) and tests.
+rules), licenses (runtime dependencies only) and tests, then the site's
+site-deps (dependencies installed from its lock file), site-lint, site-types,
+site-tests, site-build and site-licenses (packages the site ships only).
 
 Every step runs even after one fails. A failed step prints the last lines of its
 output, and every step's full output stays in the log folder named at the end.
-Dependencies are used in locked mode, so a check never rewrites uv.lock, and a
-stale lock fails the check. The script exits 1 if any step failed and 2 on a
+Dependencies are used in locked mode, so a check never rewrites uv.lock or
+site/pnpm-lock.yaml, and a stale lock fails the check. The site steps need Node
+and the pnpm version site/package.json pins. The script exits 1 if any step failed and 2 on a
 usage error. A local pass is never release evidence. Only CI's run counts.
 
 options
   --parallel        run the tests with one worker per CPU
   --packages a,b    check only these packages, each named by its folder, such as
-                    atlas-fetch. Lint, format, mypy, deps and tests are narrowed
-                    to them. Imports and licenses still run on everything. The
-                    tests of scripts/checks do not run. Packages that depend on
+                    atlas-fetch, or site for the site. Lint, format, mypy, deps
+                    and tests are narrowed to them. Imports and licenses still
+                    run on everything. The site steps run only when site is
+                    named. The tests of scripts/checks do not run. Packages that depend on
                     the named ones are not added, so a change to a shared package
                     can break a dependent that a scoped run never checks. A
                     scoped run is never a full check.
@@ -90,6 +97,8 @@ for manifest in $MANIFEST_GLOB; do
     workspace_packages+=("${folder##*/}")
     workspace_folders+=("$folder")
 done
+has_site=0
+[[ -f "$SITE_DIR/package.json" ]] && has_site=1
 
 package_folder() {
     local index
@@ -119,7 +128,9 @@ join_comma() {
 }
 
 refuse_packages() {
-    usage_error "$1 Packages: $(join_comma ${workspace_packages[@]+"${workspace_packages[@]}"})."
+    local names=(${workspace_packages[@]+"${workspace_packages[@]}"})
+    ((has_site == 1)) && names+=("$SITE_NAME")
+    usage_error "$1 Packages: $(join_comma ${names[@]+"${names[@]}"})."
 }
 
 # choose_packages reads --packages into chosen, in the order given, with repeats
@@ -131,6 +142,10 @@ choose_packages() {
     IFS="," read -r -a names <<<"$packages_option"
     for name in ${names[@]+"${names[@]}"}; do
         [[ -n "$name" ]] || refuse_packages "--packages $packages_option holds an empty name."
+        if [[ "$name" == "$SITE_NAME" ]] && ((has_site == 1)); then
+            contains "$name" ${chosen[@]+"${chosen[@]}"} || chosen+=("$name")
+            continue
+        fi
         contains "$name" ${workspace_packages[@]+"${workspace_packages[@]}"} ||
             refuse_packages "$name is not a package."
         contains "$name" ${chosen[@]+"${chosen[@]}"} || chosen+=("$name")
@@ -146,9 +161,12 @@ chosen=()
 skipped=()
 package_paths=()
 test_paths=()
+check_site=$has_site
 if ((scoped == 1)); then
     choose_packages
+    contains "$SITE_NAME" "${chosen[@]}" || check_site=0
     for name in "${chosen[@]}"; do
+        [[ "$name" == "$SITE_NAME" ]] && continue
         folder="$(package_folder "$name")"
         package_paths+=("$folder")
         has_test_files "$folder" && test_paths+=("$folder")
@@ -156,6 +174,7 @@ if ((scoped == 1)); then
     for name in ${workspace_packages[@]+"${workspace_packages[@]}"}; do
         contains "$name" "${chosen[@]}" || skipped+=("$name")
     done
+    ((has_site == 1 && check_site == 0)) && skipped+=("$SITE_NAME")
 fi
 
 # ---- step runner ------------------------------------------------------------
@@ -242,7 +261,44 @@ if ((parallel == 1)); then
     test_options+=(-n auto --dist loadscope)
 fi
 
+# ---- site steps -------------------------------------------------------------
+# The site's tools run through pnpm from inside its folder, where corepack finds
+# the pnpm version package.json pins. Installing from the lock file first fails
+# on a stale lock and never rewrites it.
+
+in_site() { (cd "$SITE_DIR" && pnpm "$@"); }
+
+site_dependencies() { in_site install --frozen-lockfile; }
+site_lint() { in_site run lint; }
+site_types() { in_site run check; }
+site_tests() { in_site run test; }
+site_build() { in_site run build; }
+
+# Only the packages the site ships reach visitors, so build tools are left out.
+site_licenses() {
+    in_site licenses list --prod --json |
+        PYTHONPATH=scripts in_env python -m checks.site_license_check
+}
+
+run_site_steps() {
+    local note=""
+    ((scoped == 1)) && note="$narrowed_note"
+    if ! run_step site-deps "$note" site_dependencies; then
+        echo "SKIP  the other site steps, since the site's dependencies did not install"
+        return
+    fi
+    run_step site-lint "$note" site_lint
+    run_step site-types "$note" site_types
+    run_step site-tests "$note" site_tests
+    run_step site-build "$note" site_build
+    run_step site-licenses "$note" site_licenses
+}
+
 run_scoped_steps() {
+    if ((${#package_paths[@]} == 0)); then
+        echo "SKIP  lint, format, mypy and deps  no Python package was chosen  $narrowed_note"
+        return
+    fi
     run_step lint "$narrowed_note" lint "${package_paths[@]}"
     run_step format "$narrowed_note" format_check "${package_paths[@]}"
     run_step mypy "$narrowed_note" type_check "${package_paths[@]}"
@@ -287,6 +343,8 @@ run_steps() {
     run_step imports "$whole_note" import_contracts
     run_step licenses "$whole_note" licenses
     run_tests
+    ((check_site == 1)) && run_site_steps
+    return 0
 }
 
 # ---- summary ----------------------------------------------------------------

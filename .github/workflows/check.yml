@@ -22,5 +22,12 @@ jobs:
           enable-cache: true
       - name: Install Python
         run: uv python install
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: site/.node-version
+      - name: Install the site's packages
+        run: |
+          corepack enable pnpm
+          cd site && pnpm install --frozen-lockfile
       - name: Run every check
         run: bash scripts/check.sh

@@ -54,6 +54,16 @@ allowed-exceptions = []
 "s3transfer==0.19.3" = "Apache-2.0"
 "six==1.17.0" = "MIT"
 
+# The site's runtime dependencies are judged by the allow list above. Font
+# licenses are allowed only for the font packages named here, so they never
+# cover code. A package pnpm reads no license for needs a reviewed entry keyed by
+# its exact name@version.
+[tool.atlas.licenses.site]
+font-licenses = ["OFL-1.1"]
+font-packages = ["@fontsource/*", "@fontsource-variable/*"]
+
+[tool.atlas.licenses.site.reviewed]
+
 [tool.ruff]
 target-version = "py312"
 line-length = 100

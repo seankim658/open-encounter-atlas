@@ -3,7 +3,8 @@
 #
 # Install the uv version the root pyproject requires, uv's own build of the
 # Python .python-version names, and every workspace package from uv.lock
-# without changing it.
+# without changing it. Then enable the pnpm version the site's package.json
+# names, through corepack, and install the site's packages from its lock file.
 # With --check, run scripts/check.sh afterwards with every argument after
 # --check. It replaces system files, so run it only as root in a throwaway
 # sandbox, never on a workstation. Running it again is safe.
@@ -59,6 +60,24 @@ install_dependencies() {
     echo "dependencies: every workspace package synced from uv.lock"
 }
 
+# Enable pnpm through corepack, at the version the
+# site's packageManager field pins, and install the site's packages from its
+# lock file without changing it.
+install_site() {
+    [[ -f site/package.json ]] || return 0
+    command -v node >/dev/null || fail "the site needs Node, and no node is on PATH"
+    local wanted have
+    wanted="$(<site/.node-version)"
+    have="$(node --version)"
+    have="${have#v}"
+    ((${have%%.*} >= wanted)) || fail "the site needs Node $wanted or later, and node is $have"
+    command -v corepack >/dev/null ||
+        fail "the site needs corepack, which Node 25 and later leave out, so run npm install -g corepack"
+    corepack enable pnpm
+    (cd site && pnpm install --frozen-lockfile --reporter=silent)
+    echo "site: Node $have, pnpm $(cd site && pnpm --version), packages installed from pnpm-lock.yaml"
+}
+
 check=0
 check_arguments=()
 while (($# > 0)); do
@@ -77,6 +96,7 @@ require_disposable_linux
 install_toolchain
 install_python
 install_dependencies
+install_site
 if ((check == 1)); then
     echo
     exec bash scripts/check.sh ${check_arguments[@]+"${check_arguments[@]}"}
