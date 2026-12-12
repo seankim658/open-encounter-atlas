@@ -28,6 +28,7 @@ class Layer(StrEnum):
 
 class FileKind(StrEnum):
     EVENTS = "events"
+    MESSAGES = "messages"
     CLIPS = "clips"
 
 

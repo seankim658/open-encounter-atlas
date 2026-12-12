@@ -44,14 +44,14 @@ With `--nightly`, `atlas-ra` builds the dates of the last 30 whose events are mi
 
 ## Staging published files
 
-`atlas-publish` builds a date's published files from its advisory events and clips, and stores them under `staging/` in the private store. Nothing reaches the public store yet.
+`atlas-publish` builds a date's published files from its advisory events, messages and clips, and stores them under `staging/` in the private store. Nothing reaches the public store yet.
 
 ```bash
 uv run --env-file .env atlas-publish 2026-11-29
 uv run --env-file .env atlas-publish --nightly
 ```
 
-The event file is staged unchanged. The clip file holds one row per point for each event the point serves, only for events the advisory stage kept, sorted by event key, address and time. It is split into row groups of at most `clip_row_group_rows` rows, set in `config/detection.toml`, so a reader can fetch one event's rows without the rest of the day. A date is staged only once its advisory events are built from its latest extraction. With `--nightly`, `atlas-publish` stages the dates of the last 30 whose staged files are missing or older than their advisory events, at most 6 of them, newest first.
+The event and message files are staged unchanged, once every message is found to belong to an event and every event to have a message. The clip file holds one row per point for each event the point serves, only for events the advisory stage kept, sorted by event key, address and time. It is split into row groups of at most `clip_row_group_rows` rows, set in `config/detection.toml`, so a reader can fetch one event's rows without the rest of the day. A date is staged only once its advisory events are built from its latest extraction. With `--nightly`, `atlas-publish` stages the dates of the last 30 whose staged files are missing or older than their advisory events, at most 6 of them, newest first.
 
 Every run then rewrites `staging/index.json`, which lists each staged date with its files' row counts, sizes and SHA-256, and each date whose source is missing or failed with no files. Nothing reaches the public store until a layer is released. To release one, after its replay review, name it in `ATLAS_PUBLISH_RELEASED_LAYERS`:
 

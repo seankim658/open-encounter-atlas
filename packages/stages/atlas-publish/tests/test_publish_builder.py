@@ -17,6 +17,7 @@ from publish_kit import (
 from atlas_publish.builder import BuildError, DateBuilder, PublishContext
 from atlas_records.completions import load_completion_record
 from atlas_schemas.ra_events import ra_events_key
+from atlas_schemas.ra_messages import ra_messages_key
 from atlas_storage.local import LocalStore
 
 CRJ = event_key("a71aa5")
@@ -28,6 +29,7 @@ CONTEXT = PublishContext(
     memory_limit_mb=256,
 )
 STAGED_EVENTS = "staging/ra/events/2026-11-29.parquet"
+STAGED_MESSAGES = "staging/ra/messages/2026-11-29.parquet"
 STAGED_CLIPS = "staging/ra/clips/2026-11-29.parquet"
 
 
@@ -51,10 +53,11 @@ def setup(tmp_path: Path) -> Setup:
     return Setup(tmp_path)
 
 
-def test_a_date_is_staged_with_its_events_unchanged(setup: Setup) -> None:
+def test_a_date_is_staged_with_its_events_and_messages_unchanged(setup: Setup) -> None:
     setup.save_outputs()
     setup.build()
     assert setup.store.get(STAGED_EVENTS) == setup.store.get(ra_events_key(DATE))
+    assert setup.store.get(STAGED_MESSAGES) == setup.store.get(ra_messages_key(DATE))
     assert setup.store.exists(STAGED_CLIPS)
 
 
@@ -67,10 +70,12 @@ def test_a_staged_date_records_its_completion(setup: Setup) -> None:
     assert record.config_sha256 == "d" * 64
 
 
-def test_summary_counts_events_rows_and_row_groups(setup: Setup) -> None:
+def test_summary_counts_events_messages_rows_and_row_groups(setup: Setup) -> None:
     setup.save_outputs()
     summary = setup.build()
-    assert summary.startswith("publish 2026-11-29: 1 events and 1 clip rows in 1 row groups staged")
+    assert summary.startswith(
+        "publish 2026-11-29: 1 events, 1 messages and 1 clip rows in 1 row groups staged"
+    )
 
 
 def test_a_date_without_a_manifest_is_refused(setup: Setup) -> None:
@@ -100,3 +105,13 @@ def test_a_missing_event_file_is_refused(setup: Setup) -> None:
         BuildError, match=re.escape("private store holds no ra_events/2026-11-29.parquet")
     ):
         setup.build()
+
+
+def test_a_missing_message_file_is_refused(setup: Setup) -> None:
+    setup.save_outputs()
+    setup.store.delete(ra_messages_key(DATE))
+    with pytest.raises(
+        BuildError, match=re.escape("private store holds no ra_messages/2026-11-29.parquet")
+    ):
+        setup.build()
+    assert not setup.store.exists(STAGED_EVENTS)

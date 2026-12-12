@@ -13,6 +13,7 @@ from atlas_schemas.clips import CLIP_COLUMNS, clips_key
 from atlas_schemas.completion import CompletionRecord, release_identity
 from atlas_schemas.manifest import ReleaseAsset, SourceManifest, SourceStatus
 from atlas_schemas.ra_events import RA_EVENT_COLUMNS, ra_events_key
+from atlas_schemas.ra_messages import RA_MESSAGE_COLUMNS, ra_messages_key
 from atlas_storage.store import ObjectStore
 
 DATE = dt.date(2026, 11, 29)
@@ -50,6 +51,13 @@ def write_event_file(path: Path, keys: Iterable[str], scratch: Path) -> None:
     rows = [{"date": DATE.isoformat(), "event_key": key} for key in keys]
     with connect(256, scratch / "spill") as connection:
         write_rows(connection, rows, RA_EVENT_COLUMNS, path)
+
+
+def write_message_file(path: Path, keys: Iterable[str], scratch: Path) -> None:
+    """Write one message for each event of KEYS."""
+    rows = [{"date": DATE.isoformat(), "event_key": key, "advisory": "Climb"} for key in keys]
+    with connect(256, scratch / "spill") as connection:
+        write_rows(connection, rows, RA_MESSAGE_COLUMNS, path)
 
 
 def write_clip_file(path: Path, points: Sequence[Mapping[str, object]], scratch: Path) -> None:
@@ -93,12 +101,15 @@ def save_advisory_outputs(
     scratch: Path,
 ) -> None:
     """Store DATE's manifest, extraction and advisory events as the earlier stages leave them."""
+    keys = list(keys)
     scratch.mkdir(parents=True, exist_ok=True)
     save_manifest(store, ok_manifest())
     write_clip_file(scratch / "kit-clips.parquet", points, scratch)
     store.put(clips_key(DATE), (scratch / "kit-clips.parquet").read_bytes())
     write_event_file(scratch / "kit-events.parquet", keys, scratch)
     store.put(ra_events_key(DATE), (scratch / "kit-events.parquet").read_bytes())
+    write_message_file(scratch / "kit-messages.parquet", keys, scratch)
+    store.put(ra_messages_key(DATE), (scratch / "kit-messages.parquet").read_bytes())
     save_record(store, "extract", EXTRACTED_AT)
     save_record(store, "ra", EVENTS_BUILT_AT)
 

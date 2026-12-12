@@ -66,6 +66,7 @@ def test_a_staged_date_records_each_files_rows_size_and_digest(stores: Stores) -
         assert published.sha256 == hashlib.sha256(data).hexdigest()
     assert [(file.path, file.rows) for file in entry.files] == [
         ("ra/events/2026-11-29.parquet", 1),
+        ("ra/messages/2026-11-29.parquet", 1),
         ("ra/clips/2026-11-29.parquet", 1),
     ]
 
@@ -80,7 +81,7 @@ def test_staging_index_lists_staged_dates_and_dates_without_source_data(stores: 
     assert listed == [
         (FAILED_DATE, SourceStatus.FAILED, 0),
         (MISSING_DATE, SourceStatus.MISSING, 0),
-        (DATE, SourceStatus.OK, 2),
+        (DATE, SourceStatus.OK, 3),
     ]
 
 
@@ -107,6 +108,7 @@ def test_a_released_layer_is_copied_with_its_index(stores: Stores) -> None:
         "index.json",
         "ra/clips/2026-11-29.parquet",
         "ra/events/2026-11-29.parquet",
+        "ra/messages/2026-11-29.parquet",
     ]
     assert stores.public.get("ra/clips/2026-11-29.parquet") == stores.private.get(
         "staging/ra/clips/2026-11-29.parquet"

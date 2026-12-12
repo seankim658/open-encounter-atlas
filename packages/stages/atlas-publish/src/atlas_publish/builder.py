@@ -1,8 +1,8 @@
 """Build one date's published files into staging, from the advisory stage's outputs.
 
 A date is published only while its advisory events are current and were
-built after its latest extraction, so the event file and the clip file
-published beside it describe the same events. Both files are stored, then
+built after its latest extraction, so the event, message and clip files
+published together describe the same events. The files are stored, then
 the date's entry naming them, then the completion record, so a date whose
 files are stored but whose record is not still counts as unbuilt.
 """
@@ -21,6 +21,7 @@ import duckdb
 
 from atlas_parquet.writer import connect
 from atlas_publish.clip_file import ClipFileFacts, check_published_clips, write_published_clips
+from atlas_publish.message_file import check_messages
 from atlas_records.completions import current_record, save_completion_record
 from atlas_records.manifests import load_manifest
 from atlas_schemas.clips import clips_key
@@ -29,6 +30,7 @@ from atlas_schemas.manifest import SourceStatus
 from atlas_schemas.publish_index import DateEntry, PublishedFile, date_entry_key
 from atlas_schemas.published import FileKind, Layer, published_path, staging_key
 from atlas_schemas.ra_events import ra_events_key
+from atlas_schemas.ra_messages import ra_messages_key
 from atlas_storage.store import ObjectNotFoundError, ObjectStore
 
 STAGE = "publish"
@@ -51,16 +53,25 @@ class PublishContext:
 
 
 @dataclass(frozen=True)
-class PublishSummary:
+class StagedRows:
+    """The rows of a date's staged files."""
+
     events: int
+    messages: int
     clips: ClipFileFacts
+
+
+@dataclass(frozen=True)
+class PublishSummary:
+    rows: StagedRows
     seconds: float
 
     def describe(self, date: dt.date) -> str:
+        rows = self.rows
         return (
-            f"publish {date}: {self.events} events and {self.clips.rows} clip rows in "
-            f"{self.clips.row_groups} row groups staged, {self.seconds:.0f} s, "
-            f"process peak memory {peak_memory_mb():.0f} MB"
+            f"publish {date}: {rows.events} events, {rows.messages} messages and "
+            f"{rows.clips.rows} clip rows in {rows.clips.row_groups} row groups staged, "
+            f"{self.seconds:.0f} s, process peak memory {peak_memory_mb():.0f} MB"
         )
 
 
@@ -74,21 +85,31 @@ class DateBuilder:
     def build(self, date: dt.date, scratch: Path, completed_at: dt.datetime) -> PublishSummary:
         started = time.monotonic()
         release = self._release_for(date)
-        event_file = self._fetch(ra_events_key(date), scratch / "ra_events.parquet")
-        clip_file = self._fetch(clips_key(date), scratch / "clips.parquet")
-        published_clips = scratch / "published-clips.parquet"
-        rows = self._context.clip_row_group_rows
-        with connect(self._context.memory_limit_mb, scratch / "spill") as connection:
-            write_published_clips(connection, (clip_file, event_file), published_clips, rows)
-            facts = check_published_clips(connection, published_clips, rows)
-            events = count_rows(connection, event_file)
-        files = (
-            self._stage(FileKind.EVENTS, date, event_file, events),
-            self._stage(FileKind.CLIPS, date, published_clips, facts.rows),
-        )
+        files, rows = self._stage_files(date, scratch)
         self._store_entry(date, release, files)
         self._store_record(date, release, completed_at)
-        return PublishSummary(events, facts, time.monotonic() - started)
+        return PublishSummary(rows, time.monotonic() - started)
+
+    def _stage_files(
+        self, date: dt.date, scratch: Path
+    ) -> tuple[tuple[PublishedFile, ...], StagedRows]:
+        """Check the advisory stage's files for DATE and stage them, with the published clips."""
+        event_file = self._fetch(ra_events_key(date), scratch / "ra_events.parquet")
+        message_file = self._fetch(ra_messages_key(date), scratch / "ra_messages.parquet")
+        clip_file = self._fetch(clips_key(date), scratch / "clips.parquet")
+        published_clips = scratch / "published-clips.parquet"
+        limit = self._context.clip_row_group_rows
+        with connect(self._context.memory_limit_mb, scratch / "spill") as connection:
+            events = count_rows(connection, event_file)
+            messages = check_messages(connection, event_file, message_file)
+            write_published_clips(connection, (clip_file, event_file), published_clips, limit)
+            clips = check_published_clips(connection, published_clips, limit)
+        files = (
+            self._stage(FileKind.EVENTS, date, event_file, events),
+            self._stage(FileKind.MESSAGES, date, message_file, messages),
+            self._stage(FileKind.CLIPS, date, published_clips, clips.rows),
+        )
+        return files, StagedRows(events, messages, clips)
 
     def _release_for(self, date: dt.date) -> ReleaseIdentity:
         manifest = load_manifest(self._store, date)
