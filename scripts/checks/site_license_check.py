@@ -1,15 +1,20 @@
 """Check that every package the site ships carries an allowed license.
 
-Reads the JSON report `pnpm licenses list --prod --json` prints from standard
-input. Only the site's runtime dependencies are listed, since build tools never
-reach a visitor's browser. Licenses are judged by the allow list in
+Reads the JSON report `pnpm licenses list --prod --no-optional --json` prints
+from standard input. Only the site's runtime dependencies are listed, since
+build tools never reach a visitor's browser. Optional dependencies are left
+out too: a library's optional peer, such as a component library's optional
+SvelteKit, resolves to the site's own build tools, and a browser bundle holds
+no native optional binaries. Licenses are judged by the allow list in
 [tool.atlas.licenses], the same as the pipeline's. A font license is also
 allowed, but only for packages named in [tool.atlas.licenses.site] font-packages,
 so a font license never covers code. A package whose license pnpm cannot read
 needs a reviewed entry in [tool.atlas.licenses.site.reviewed], keyed by its
 exact name@version, and a reviewed entry that matches no package is refused.
 
-Usage: pnpm --dir site licenses list --prod --json | python -m checks.site_license_check
+Usage:
+    pnpm --dir site licenses list --prod --no-optional --json |
+        python -m checks.site_license_check
 """
 
 from __future__ import annotations

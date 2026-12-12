@@ -320,7 +320,7 @@ site_build() { in_site run build; }
 
 # Only the packages the site ships reach visitors, so build tools are left out.
 site_licenses() {
-    in_site licenses list --prod --json |
+    in_site licenses list --prod --no-optional --json |
         PYTHONPATH=scripts in_env python -m checks.site_license_check
 }
 
