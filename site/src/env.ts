@@ -10,5 +10,15 @@ export const variables = defineEnvVars({
 		// The site is built against one data address, so the value is fixed into the build.
 		static: true,
 		schema: (value) => dataBaseUrl(value).href
+	},
+	PUBLIC_BASEMAP_URL: {
+		description:
+			'Where the site reads the basemap from. Leave it empty to read basemap/ under PUBLIC_DATA_URL, as the live site does.',
+		public: true,
+		static: true,
+		schema: (value) =>
+			value === undefined || value.trim() === ''
+				? undefined
+				: dataBaseUrl(value, 'PUBLIC_BASEMAP_URL').href
 	}
 });

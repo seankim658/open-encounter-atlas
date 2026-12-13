@@ -12,25 +12,26 @@ export class DataSourceError extends Error {
 	override name = 'DataSourceError';
 }
 
-/** Read the data address, an absolute http or https URL, as a folder URL ending in a slash. */
-export function dataBaseUrl(setting: string | undefined): URL {
+/**
+ * Read an address setting, an absolute http or https URL, as a folder URL
+ * ending in a slash. NAME is the setting's name, for its error messages.
+ */
+export function dataBaseUrl(setting: string | undefined, name = DATA_URL_SETTING): URL {
 	const value = setting?.trim() ?? '';
 	if (value === '') {
-		throw new DataSourceError(`${DATA_URL_SETTING} must name the data address, but it is empty`);
+		throw new DataSourceError(`${name} must name the data address, but it is empty`);
 	}
 	let url: URL;
 	try {
 		url = new URL(value);
 	} catch {
-		throw new DataSourceError(`${DATA_URL_SETTING} must be an absolute URL, got ${value}`);
+		throw new DataSourceError(`${name} must be an absolute URL, got ${value}`);
 	}
 	if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-		throw new DataSourceError(`${DATA_URL_SETTING} must use http or https, got ${value}`);
+		throw new DataSourceError(`${name} must use http or https, got ${value}`);
 	}
 	if (url.search !== '' || url.hash !== '') {
-		throw new DataSourceError(
-			`${DATA_URL_SETTING} must not carry a query or fragment, got ${value}`
-		);
+		throw new DataSourceError(`${name} must not carry a query or fragment, got ${value}`);
 	}
 	if (!url.pathname.endsWith('/')) {
 		url.pathname += '/';

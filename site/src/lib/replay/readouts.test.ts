@@ -10,7 +10,7 @@ import {
 } from '#lib/data/published-columns.js';
 import { readFixture } from '#lib/testing/fixtures.js';
 import { eventView } from './event-view';
-import { apartAt, latestAdvisory } from './readouts';
+import { apartAt, closestApproachValues, latestAdvisory } from './readouts';
 import { marksOf } from './timeline';
 import { tracksByAddress } from './track';
 
@@ -29,6 +29,16 @@ const event = events.find((each) => each.event_key === CHARLOTTE) as EventRow;
 const view = eventView(event, { events, messages }, clips);
 const tracks = tracksByAddress(clips);
 const cpa = event.cpa_utc ?? NaN;
+
+describe('closestApproachValues', () => {
+	it('shows the published distances apart', () => {
+		expect(closestApproachValues(event)).toBe('0.52 nm · 213 ft');
+	});
+
+	it('is null for an event without a closest approach', () => {
+		expect(closestApproachValues({ ...event, cpa_utc: null })).toBeNull();
+	});
+});
 
 describe('apartAt', () => {
 	it('shows the published values at the closest approach', () => {

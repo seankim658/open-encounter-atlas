@@ -4,6 +4,7 @@
 	import AltitudeChart from '#lib/components/replay/AltitudeChart.svelte';
 	import EventHeading from '#lib/components/replay/EventHeading.svelte';
 	import ReplayControls from '#lib/components/replay/ReplayControls.svelte';
+	import ReplayMap from '#lib/components/replay/ReplayMap.svelte';
 	import SourceSection from '#lib/components/replay/SourceSection.svelte';
 	import { longDate } from '#lib/format.js';
 	import { headline } from '#lib/replay/event-view.js';
@@ -48,6 +49,13 @@
 		<div class="flex flex-wrap items-start gap-6">
 			<div class="flex min-w-0 flex-[999_1_640px] flex-col gap-4">
 				{#if playback}
+					<ReplayMap
+						replay={playback}
+						view={replay.view}
+						{tracks}
+						config={replay.config}
+						dataBase={data.base}
+					/>
 					<ReplayControls replay={playback} view={replay.view} {tracks} config={replay.config} />
 					<AltitudeChart replay={playback} view={replay.view} {tracks} config={replay.config} />
 				{:else}

@@ -33,6 +33,9 @@ That writes `data/staging/`, or the folder you name, and rerunning it fetches on
 ```bash
 ATLAS_LOCAL_DATA=../data/staging
 PUBLIC_DATA_URL=http://127.0.0.1:4174/
+PUBLIC_BASEMAP_URL=https://data.openencounteratlas.com/basemap/
 ```
+
+The basemap is never staged, so `PUBLIC_BASEMAP_URL` points the map at the live one. Leave it out and the map draws the tracks on plain ground.
 
 `pnpm dev` and `pnpm preview` then serve the copy on port 4174, or the port `ATLAS_LOCAL_DATA_PORT` names, as the public bucket serves the published files, with byte ranges, ETags and cross-origin reads. The site reads it from another origin, as it reads the data domain, so a local replay follows the same rules as the live site.

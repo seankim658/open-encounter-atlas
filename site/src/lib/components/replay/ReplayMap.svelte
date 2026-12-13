@@ -1,0 +1,253 @@
+<script lang="ts">
+	import { PUBLIC_BASEMAP_URL } from '$app/env/public';
+	import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
+	import { untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import type { DetectionConfig } from '#lib/data/detection-config.js';
+	import { utcClock } from '#lib/format.js';
+	import { basemapBaseUrl, fetchBasemap, type Basemap } from '#lib/map/basemap.js';
+	import { glyphsUrl, loadMapLibre, type MapLibre } from '#lib/map/maplibre.js';
+	import { basemapStyle, type MapPalette } from '#lib/map/map-style.js';
+	import { readPalette } from '#lib/map/palette.js';
+	import {
+		CLOSEST_APPROACH_SOURCE,
+		closestApproachFeatures,
+		emptySources,
+		replayLayers,
+		showFeatures,
+		TRACKS_SOURCE,
+		trackFeatures
+	} from '#lib/map/replay-layers.js';
+	import type { EventView } from '#lib/replay/event-view.js';
+	import {
+		closestApproachLine,
+		combinedBounds,
+		DEFAULT_NM_PER_PIXEL,
+		followCentre,
+		zoomForScale
+	} from '#lib/replay/map-scene.js';
+	import { MapTrack, type Bounds, type LngLat } from '#lib/replay/map-track.js';
+	import { closestApproachValues } from '#lib/replay/readouts.js';
+	import type { ReplayState } from '#lib/replay/replay-state.svelte.js';
+	import type { Track } from '#lib/replay/track.js';
+	import InsetMap from './InsetMap.svelte';
+	import MapOverlay from './MapOverlay.svelte';
+
+	let {
+		replay,
+		view,
+		tracks,
+		config,
+		dataBase
+	}: {
+		replay: ReplayState;
+		view: EventView;
+		tracks: ReadonlyMap<string, Track>;
+		config: DetectionConfig;
+		dataBase: URL;
+	} = $props();
+
+	// The map never zooms in past the point where a street fills the screen.
+	const MAX_ZOOM = 16;
+	// With no drawn point at all, the map shows the contiguous United States.
+	const NO_TRACKS = { centre: [-98.5, 39.5] as LngLat, zoom: 3 };
+
+	let container: HTMLDivElement | undefined = $state();
+	let map: MapLibreMap | undefined = $state.raw();
+	let maplibre: MapLibre | undefined = $state.raw();
+	let baseStyle: StyleSpecification | undefined = $state.raw();
+	let palette: MapPalette | undefined = $state.raw();
+	let problem: string | null = $state(null);
+	let basemapMissing = $state(false);
+	let following = $state(true);
+	let shownBounds: Bounds | null = $state.raw(null);
+
+	const wide = new MediaQuery('min-width: 1024px');
+	const limit = $derived(config.ra.cpa_max_gap_seconds);
+	const mapTracks = $derived(
+		new Map([...tracks].map(([address, track]) => [address, new MapTrack(track, limit)]))
+	);
+	const markers = $derived(
+		view.aircraft.flatMap((aircraft) => {
+			const marker = mapTracks.get(aircraft.address)?.markerAt(replay.now) ?? null;
+			return marker === null ? [] : [{ aircraft, marker }];
+		})
+	);
+	const closest = $derived.by(() => {
+		const line = closestApproachLine(view, tracks);
+		const values = closestApproachValues(view.event);
+		if (line === null || values === null || view.event.cpa_utc === null) return null;
+		return { line, time: utcClock(view.event.cpa_utc), values };
+	});
+
+	$effect(() => {
+		const element = container;
+		if (element === undefined) return;
+		let cancelled = false;
+		let created: MapLibreMap | undefined;
+		void untrack(() => createMap(element)).then((made) => {
+			if (cancelled) made?.remove();
+			else created = made;
+		});
+		return () => {
+			cancelled = true;
+			created?.remove();
+			map = undefined;
+		};
+	});
+
+	// Draw the tracks at the moment shown, and keep the pair in view while following.
+	$effect(() => {
+		const now = replay.now;
+		if (map === undefined) return;
+		showFeatures(map, TRACKS_SOURCE, trackFeatures(view, mapTracks, now));
+		const centre = following ? followCentre(view, mapTracks, now) : null;
+		if (centre !== null) map.jumpTo({ center: [centre[0], centre[1]] });
+	});
+
+	$effect(() => {
+		if (map === undefined) return;
+		showFeatures(map, CLOSEST_APPROACH_SOURCE, closestApproachFeatures(closest?.line ?? null));
+	});
+
+	// Zooming while following keeps the pair at the centre rather than under the pointer.
+	$effect(() => {
+		const around = following ? ({ around: 'center' } as const) : undefined;
+		map?.scrollZoom.enable(around);
+		map?.touchZoomRotate.enable(around);
+	});
+
+	async function createMap(element: HTMLDivElement): Promise<MapLibreMap | undefined> {
+		const colours = readPalette(element);
+		let library: MapLibre;
+		try {
+			library = await loadMapLibre();
+		} catch (error) {
+			console.error(error);
+			problem = 'The map could not be loaded. Reload the page to try again.';
+			return undefined;
+		}
+		const style = basemapStyle(await loadBasemap(), glyphsUrl(new URL(location.href)), colours);
+		let made: MapLibreMap;
+		try {
+			made = new library.Map({
+				container: element,
+				style: {
+					...style,
+					sources: {
+						...style.sources,
+						...emptySources([TRACKS_SOURCE, CLOSEST_APPROACH_SOURCE])
+					},
+					layers: [...style.layers, ...replayLayers(colours)]
+				},
+				...startingView(),
+				maxZoom: MAX_ZOOM,
+				attributionControl: { compact: false },
+				cooperativeGestures: true,
+				dragRotate: false,
+				pitchWithRotate: false,
+				touchPitch: false
+			});
+		} catch (error) {
+			console.error(error);
+			problem = 'This browser cannot draw the map, which needs WebGL.';
+			return undefined;
+		}
+		made.touchZoomRotate.disableRotation();
+		made.keyboard.disableRotation();
+		made.addControl(new library.ScaleControl({ unit: 'nautical', maxWidth: 120 }), 'bottom-left');
+		watch(made);
+		made.on('load', () => {
+			maplibre = library;
+			baseStyle = style;
+			palette = colours;
+			map = made;
+		});
+		return made;
+	}
+
+	function watch(made: MapLibreMap): void {
+		made.on('move', () => {
+			const bounds = made.getBounds();
+			shownBounds = [
+				[bounds.getWest(), bounds.getSouth()],
+				[bounds.getEast(), bounds.getNorth()]
+			];
+		});
+		made.on('dragstart', (event) => {
+			// A drag by the visitor, not one the map makes itself, stops following.
+			if (event.originalEvent !== undefined) following = false;
+		});
+	}
+
+	async function loadBasemap(): Promise<Basemap | null> {
+		try {
+			return await fetchBasemap(fetch, basemapBaseUrl(PUBLIC_BASEMAP_URL, dataBase));
+		} catch (error) {
+			console.error(error);
+			basemapMissing = true;
+			return null;
+		}
+	}
+
+	function startingView(): { center: [number, number]; zoom: number } {
+		const centre =
+			followCentre(view, mapTracks, replay.now) ??
+			centreOf(combinedBounds([...mapTracks.values()].map((track) => track.bounds)));
+		if (centre === null) {
+			return { center: [...NO_TRACKS.centre], zoom: NO_TRACKS.zoom };
+		}
+		return { center: [centre[0], centre[1]], zoom: zoomForScale(DEFAULT_NM_PER_PIXEL, centre[1]) };
+	}
+
+	function centreOf(bounds: Bounds | null): LngLat | null {
+		if (bounds === null) return null;
+		return [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2];
+	}
+</script>
+
+<section
+	aria-label="Map of the aircraft tracks"
+	class="relative h-[380px] overflow-hidden rounded-lg border border-border bg-ground sm:aspect-[5/3] sm:h-auto"
+>
+	{#if problem === null}
+		<div bind:this={container} class="size-full"></div>
+		{#if map === undefined}
+			<p class="absolute inset-0 grid place-items-center text-sm text-muted-foreground">
+				Loading the map…
+			</p>
+		{:else}
+			<MapOverlay {map} aircraft={markers} {closest} />
+			<p
+				class="absolute top-3 left-3 m-0 hidden rounded-md bg-card/90 px-2 py-1 text-xs text-ink-soft sm:block"
+			>
+				Faint: still to fly · break: no data
+			</p>
+			{#if basemapMissing}
+				<p
+					class="absolute bottom-8 left-1/2 m-0 -translate-x-1/2 rounded-md bg-card/90 px-2 py-1 text-xs text-ink-soft"
+				>
+					The basemap could not be loaded, so the tracks are drawn without the ground.
+				</p>
+			{/if}
+			{#if !following}
+				<Button
+					size="sm"
+					variant="secondary"
+					class="absolute right-3 bottom-8 shadow-sm"
+					onclick={() => (following = true)}
+				>
+					Follow the pair
+				</Button>
+			{/if}
+			{#if wide.current && maplibre && baseStyle && palette}
+				<InsetMap {maplibre} {baseStyle} {palette} {view} tracks={mapTracks} frame={shownBounds} />
+			{/if}
+		{/if}
+	{:else}
+		<p class="absolute inset-0 grid place-items-center p-6 text-center text-sm text-ink-soft">
+			{problem}
+		</p>
+	{/if}
+</section>
