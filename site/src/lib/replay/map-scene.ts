@@ -88,3 +88,51 @@ export function altitudeLabel(marker: Pick<Marker, 'altitudeFt' | 'trend'>): str
 	if (marker.trend === 'descending') return `${altitude} ↓`;
 	return altitude;
 }
+
+/** A position on screen, in pixels from the map's top left corner. */
+export interface ScreenPoint {
+	x: number;
+	y: number;
+}
+
+export interface LabelPlacement extends ScreenPoint {
+	/** Which end of the text sits at the point. */
+	anchor: 'start' | 'middle' | 'end';
+	/** Whether the text sits above the point rather than below it. */
+	above: boolean;
+}
+
+/**
+ * Place the closest approach label GAP pixels from the middle of the line
+ * between ENDS, square to it, on the side farther from every point in
+ * AVOID, such as the aircraft and their labels. With nothing to avoid, it
+ * goes below the line.
+ */
+export function closestApproachLabel(
+	ends: readonly [ScreenPoint, ScreenPoint],
+	avoid: readonly ScreenPoint[],
+	gap: number
+): LabelPlacement {
+	const [first, second] = ends;
+	const middle = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
+	const length = Math.hypot(second.x - first.x, second.y - first.y);
+	// A side square to the line, turned to point down the screen.
+	let side =
+		length === 0
+			? { x: 0, y: 1 }
+			: { x: -(second.y - first.y) / length, y: (second.x - first.x) / length };
+	if (side.y < 0 || (side.y === 0 && side.x < 0)) side = { x: -side.x, y: -side.y };
+	const below = { x: middle.x + side.x * gap, y: middle.y + side.y * gap };
+	const above = { x: middle.x - side.x * gap, y: middle.y - side.y * gap };
+	const chosen = clearance(above, avoid) > clearance(below, avoid) ? -1 : 1;
+	const across = side.x * chosen;
+	return {
+		...(chosen === 1 ? below : above),
+		anchor: across > 0.5 ? 'start' : across < -0.5 ? 'end' : 'middle',
+		above: side.y * chosen < 0
+	};
+}
+
+function clearance(point: ScreenPoint, avoid: readonly ScreenPoint[]): number {
+	return Math.min(...avoid.map((other) => Math.hypot(other.x - point.x, other.y - point.y)));
+}

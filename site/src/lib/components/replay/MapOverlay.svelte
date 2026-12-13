@@ -2,7 +2,7 @@
 	import type { Map as MapLibreMap } from 'maplibre-gl';
 	import { createSubscriber } from 'svelte/reactivity';
 	import { nameOf, type Aircraft } from '#lib/replay/event-view.js';
-	import { altitudeLabel } from '#lib/replay/map-scene.js';
+	import { altitudeLabel, closestApproachLabel } from '#lib/replay/map-scene.js';
 	import type { LngLat, Marker } from '#lib/replay/map-track.js';
 	import { ROLE_FILL, ROLE_STROKE } from './roles';
 
@@ -18,6 +18,10 @@
 
 	const LEADER_START = 10;
 	const LEADER_END = { x: 38, y: -22 };
+	const LABEL_GAP = 30;
+	// Baselines of the closest approach label's two lines, below or above its point.
+	const BELOW_BASELINE = 10;
+	const ABOVE_BASELINE = -15;
 
 	// Positions on screen change whenever the map moves, so reading one follows its moves.
 	const followMoves = createSubscriber((update) => {
@@ -42,7 +46,12 @@
 		if (closest === null) return null;
 		const [first, second] = closest.line.map(project);
 		if (first === undefined || second === undefined) return null;
-		return { x: (first.x + second.x) / 2, y: Math.max(first.y, second.y) + 22 };
+		const avoid = placed.flatMap(({ point, side }) => [
+			point,
+			{ x: point.x + side * (LEADER_END.x + 30), y: point.y + LEADER_END.y }
+		]);
+		const label = closestApproachLabel([first, second], avoid, LABEL_GAP);
+		return { ...label, y: label.y + (label.above ? ABOVE_BASELINE : BELOW_BASELINE) };
 	});
 </script>
 

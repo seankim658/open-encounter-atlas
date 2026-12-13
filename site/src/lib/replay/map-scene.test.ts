@@ -13,6 +13,7 @@ import { eventView } from './event-view';
 import { distanceNm } from './geometry';
 import {
 	altitudeLabel,
+	closestApproachLabel,
 	closestApproachLine,
 	combinedBounds,
 	followCentre,
@@ -135,5 +136,61 @@ describe('altitudeLabel', () => {
 	it('has no arrow on a level line or a lone point', () => {
 		expect(altitudeLabel({ altitudeFt: 6000, trend: 'level' })).toBe('6,000 ft');
 		expect(altitudeLabel({ altitudeFt: 6000, trend: null })).toBe('6,000 ft');
+	});
+});
+
+describe('closestApproachLabel', () => {
+	const flat = [
+		{ x: 100, y: 200 },
+		{ x: 160, y: 200 }
+	] as const;
+
+	it('goes below a level line when the aircraft are above it', () => {
+		expect(closestApproachLabel(flat, [{ x: 130, y: 180 }], 30)).toEqual({
+			x: 130,
+			y: 230,
+			anchor: 'middle',
+			above: false
+		});
+	});
+
+	it('goes above a level line when the aircraft are below it', () => {
+		expect(closestApproachLabel(flat, [{ x: 130, y: 215 }], 30)).toEqual({
+			x: 130,
+			y: 170,
+			anchor: 'middle',
+			above: true
+		});
+	});
+
+	it('goes beside an upright line, away from the aircraft', () => {
+		const upright = [
+			{ x: 100, y: 200 },
+			{ x: 100, y: 260 }
+		] as const;
+
+		expect(closestApproachLabel(upright, [{ x: 80, y: 230 }], 30)).toMatchObject({
+			x: 130,
+			y: 230,
+			anchor: 'start'
+		});
+		expect(closestApproachLabel(upright, [{ x: 120, y: 230 }], 30)).toMatchObject({
+			x: 70,
+			anchor: 'end'
+		});
+	});
+
+	it('goes below when there is nothing to avoid or no line to square to', () => {
+		const point = [
+			{ x: 100, y: 200 },
+			{ x: 100, y: 200 }
+		] as const;
+
+		expect(closestApproachLabel(point, [], 30)).toEqual({
+			x: 100,
+			y: 230,
+			anchor: 'middle',
+			above: false
+		});
 	});
 });
