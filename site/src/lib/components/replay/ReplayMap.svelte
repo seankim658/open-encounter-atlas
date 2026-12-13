@@ -237,8 +237,7 @@
 			{#if !following}
 				<Button
 					size="sm"
-					variant="secondary"
-					class="absolute right-3 bottom-8 shadow-sm"
+					class="absolute right-3 bottom-8 shadow-md"
 					onclick={() => (following = true)}
 				>
 					Follow the pair
