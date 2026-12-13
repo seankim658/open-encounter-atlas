@@ -2,6 +2,7 @@
 	import AdvisoryTable from '#lib/components/replay/AdvisoryTable.svelte';
 	import AircraftPanel from '#lib/components/replay/AircraftPanel.svelte';
 	import AltitudeChart from '#lib/components/replay/AltitudeChart.svelte';
+	import ClosestApproachCard from '#lib/components/replay/ClosestApproachCard.svelte';
 	import EventHeading from '#lib/components/replay/EventHeading.svelte';
 	import ReplayControls from '#lib/components/replay/ReplayControls.svelte';
 	import ReplayMap from '#lib/components/replay/ReplayMap.svelte';
@@ -45,7 +46,7 @@
 
 <main class="mx-auto box-border max-w-[1440px] px-4 pt-6 pb-10 sm:px-8">
 	{#if replay.status === 'ok'}
-		<EventHeading view={replay.view} config={replay.config} />
+		<EventHeading view={replay.view} />
 		<div class="flex flex-wrap items-start gap-6">
 			<div class="flex min-w-0 flex-[999_1_640px] flex-col gap-4">
 				{#if playback}
@@ -65,6 +66,7 @@
 				{/if}
 			</div>
 			<aside class="flex max-w-[420px] min-w-0 flex-[1_1_360px] flex-col gap-4">
+				<ClosestApproachCard view={replay.view} config={replay.config} />
 				<AdvisoryTable
 					view={replay.view}
 					onjump={playback

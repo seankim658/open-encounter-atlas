@@ -8,7 +8,7 @@
  */
 
 import type { ClipRow, EventRow, MessageRow } from '#lib/data/published-columns.js';
-import { duration, utcClock } from '#lib/format.js';
+import { utcClock } from '#lib/format.js';
 
 export type Role = 'advisory' | 'threat' | 'nearby';
 
@@ -19,12 +19,6 @@ export interface Aircraft {
 	aircraftType: string | null;
 	/** Whether the event's clips hold any of this aircraft's points. */
 	clipped: boolean;
-}
-
-/** A run of sentence text, set in the code font when it is an address. */
-export interface Segment {
-	text: string;
-	code?: boolean;
 }
 
 export interface EventView {
@@ -114,68 +108,4 @@ export function headline(view: EventView): string {
 	const own = view.aircraft[0];
 	const first = view.event.advisories[0] ?? 'an advisory';
 	return `${own ? nameOf(own) : view.event.address} broadcast “${first}” at ${utcClock(view.event.start_utc)} UTC`;
-}
-
-/** The sentences under the headline: what the event reported and when the aircraft were closest. */
-export function summary(view: EventView): Segment[] {
-	const { event, partner } = view;
-	const threats = view.aircraft.filter((aircraft) => aircraft.role === 'threat');
-	if (threats.length === 0) {
-		return [{ text: 'Its advisory named no other aircraft.' }];
-	}
-	const subject: Segment[] = [
-		{ text: event.aircraft_type ? `The ${event.aircraft_type} ` : 'The aircraft ' },
-		{ text: event.address, code: true },
-		{ text: ' named ' }
-	];
-	const named = threats.length === 1 ? threatNamed(threats[0]) : threatsNamed(threats);
-	const segments = [...subject, ...named];
-	if (partner !== null) {
-		const seconds = (partner.start_utc - event.start_utc) / 1000;
-		const when =
-			seconds === 0
-				? 'at the same moment'
-				: `${duration(Math.abs(seconds))} ${seconds > 0 ? 'later' : 'earlier'}`;
-		segments.push({
-			text: ` ${nameOf({ callsign: partner.callsign, address: partner.address })} broadcast its own advisory ${when}.`
-		});
-	}
-	segments.push({ text: closestSentence(view, threats.length) });
-	return segments;
-}
-
-function threatNamed(threat: Aircraft | undefined): Segment[] {
-	if (threat === undefined) {
-		return [];
-	}
-	const type = threat.aircraftType ? ` (${threat.aircraftType})` : '';
-	return threat.callsign === null
-		? [{ text: threat.address, code: true }, { text: `${type} as its threat.` }]
-		: [{ text: `${threat.callsign}${type} as its threat.` }];
-}
-
-function threatsNamed(threats: readonly Aircraft[]): Segment[] {
-	const segments: Segment[] = [{ text: `${String(threats.length)} aircraft as threats: ` }];
-	threats.forEach((threat, index) => {
-		const joiner = index === 0 ? '' : index === threats.length - 1 ? ' and ' : ', ';
-		if (joiner !== '') segments.push({ text: joiner });
-		segments.push(
-			threat.callsign === null ? { text: threat.address, code: true } : { text: threat.callsign }
-		);
-	});
-	segments.push({ text: '.' });
-	return segments;
-}
-
-function closestSentence(view: EventView, threatCount: number): string {
-	const { event } = view;
-	if (event.cpa_utc === null) {
-		return ' Their closest approach could not be measured.';
-	}
-	const time = utcClock(event.cpa_utc);
-	if (threatCount === 1) {
-		return ` The two were closest at ${time} UTC.`;
-	}
-	const threat = view.aircraft.find((aircraft) => aircraft.address === event.cpa_threat_address);
-	return ` It came closest to ${threat ? nameOf(threat) : (event.cpa_threat_address ?? 'a threat')} at ${time} UTC.`;
 }

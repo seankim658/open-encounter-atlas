@@ -207,9 +207,12 @@
 	}
 </script>
 
+<!-- The map is as tall as the window allows while leaving room above it for
+	the header and headline, and below it for the scrubber, so both are seen
+	together without scrolling. -->
 <section
 	aria-label="Map of the aircraft tracks"
-	class="relative h-[380px] overflow-hidden rounded-lg border border-border bg-ground sm:aspect-[5/3] sm:h-auto"
+	class="relative h-[clamp(260px,calc(100dvh-480px),380px)] overflow-hidden rounded-lg border border-border bg-ground sm:h-[clamp(320px,calc(100dvh-340px),640px)]"
 >
 	{#if problem === null}
 		<div bind:this={container} class="size-full"></div>

@@ -9,7 +9,7 @@ import {
 	type MessageRow
 } from '#lib/data/published-columns.js';
 import { readFixture } from '#lib/testing/fixtures.js';
-import { advisoryChanges, eventView, headline, summary, type Segment } from './event-view';
+import { advisoryChanges, eventView, headline } from './event-view';
 
 const CHARLOTTE = '2026-11-29:a71aa5:01:58:34.2';
 const UNPAIRED = '2026-11-29:a2c205:20:19:37.7';
@@ -31,10 +31,6 @@ function eventOf(key: string): EventRow {
 function viewOf(key: string, extraClips: ClipRow[] = []) {
 	const ownClips = clips.filter((clip) => clip.event_key === key);
 	return eventView(eventOf(key), { events, messages }, [...ownClips, ...extraClips]);
-}
-
-function text(segments: Segment[]): string {
-	return segments.map((segment) => segment.text).join('');
 }
 
 describe('eventView', () => {
@@ -89,21 +85,10 @@ describe('advisoryChanges', () => {
 	});
 });
 
-describe('headline and summary', () => {
-	it('say who broadcast what, whom it named and when they were closest', () => {
-		const view = viewOf(CHARLOTTE);
-
-		expect(headline(view)).toBe('JIA5599 broadcast “Climb; Crossing Climb” at 01:58:34 UTC');
-		expect(text(summary(view))).toBe(
-			'The CRJ9 a71aa5 named PDT5829 (E145) as its threat. PDT5829 broadcast its own advisory 0.3 s later. The two were closest at 01:59:03 UTC.'
+describe('headline', () => {
+	it('says who broadcast what, and when', () => {
+		expect(headline(viewOf(CHARLOTTE))).toBe(
+			'JIA5599 broadcast “Climb; Crossing Climb” at 01:58:34 UTC'
 		);
-	});
-
-	it('set the advisory aircraft’s address in the code font', () => {
-		expect(summary(viewOf(CHARLOTTE))).toContainEqual({ text: 'a71aa5', code: true });
-	});
-
-	it('say plainly when an advisory named no aircraft', () => {
-		expect(text(summary(viewOf(UNPAIRED)))).toBe('Its advisory named no other aircraft.');
 	});
 });

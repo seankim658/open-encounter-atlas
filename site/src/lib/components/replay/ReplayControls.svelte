@@ -12,7 +12,6 @@
 		extentsOverlap,
 		labelExtent,
 		linear,
-		runsPath,
 		type Anchor
 	} from '#lib/replay/chart-scale.js';
 	import { nameOf, type EventView } from '#lib/replay/event-view.js';
@@ -28,8 +27,7 @@
 		type Mark
 	} from '#lib/replay/timeline.js';
 	import type { Track } from '#lib/replay/track.js';
-	import { altitudeRange } from '#lib/replay/chart-scale.js';
-	import { ROLE_FILL, ROLE_STROKE } from './roles';
+	import { ROLE_FILL } from './roles';
 
 	let {
 		replay,
@@ -104,15 +102,6 @@
 	const threat = $derived(measuredThreat(view));
 	const latest = $derived(latestAdvisory(replay.marks, replay.now));
 	const relative = $derived(relativeLabel(replay.now, view));
-
-	const overviewRange = $derived(
-		altitudeRange(
-			[...tracks.values()].flatMap((track) => track.runs(limit)),
-			replay.clip
-		)
-	);
-	const overviewX = $derived(linear([replay.clip.start, replay.clip.end], [0, width]));
-	const overviewY = $derived(linear(overviewRange ?? [0, 1], [26, 0]));
 
 	let hovered = $state<Mark | undefined>(undefined);
 
@@ -396,51 +385,6 @@
 				Whole clip
 			</ToggleGroup.Item>
 		</ToggleGroup.Root>
-	</div>
-
-	<div>
-		<div class="mb-0.5 text-[11px] text-muted-foreground">
-			Whole clip, {utcClock(replay.clip.start)} to {utcClock(replay.clip.end)} · shaded: the part in the
-			scrubber
-		</div>
-		<svg
-			viewBox="0 0 {width} 26"
-			preserveAspectRatio="none"
-			class="block h-6.5 w-full"
-			aria-hidden="true"
-		>
-			<rect {width} height="26" class="fill-card" />
-			<rect
-				x={overviewX(shown.start)}
-				width={overviewX(shown.end) - overviewX(shown.start)}
-				height="26"
-				class="fill-secondary"
-			/>
-			{#each view.aircraft as aircraft (aircraft.address)}
-				{@const track = tracks.get(aircraft.address)}
-				{#if track}
-					<path
-						d={runsPath(track.runs(limit), replay.clip, (point) => [
-							overviewX(point.time_utc),
-							overviewY(point.baro_altitude_ft ?? 0)
-						])}
-						class={ROLE_STROKE[aircraft.role]}
-						stroke-width="1.2"
-						fill="none"
-						vector-effect="non-scaling-stroke"
-					/>
-				{/if}
-			{/each}
-			<line
-				x1={overviewX(replay.now)}
-				x2={overviewX(replay.now)}
-				y1="0"
-				y2="26"
-				class="stroke-foreground"
-				stroke-width="2"
-				vector-effect="non-scaling-stroke"
-			/>
-		</svg>
 	</div>
 
 	<div class="flex flex-wrap items-center gap-1.5">
