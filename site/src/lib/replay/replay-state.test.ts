@@ -79,6 +79,26 @@ describe('ReplayState', () => {
 		expect(state.now).toBe(CLIP.start);
 	});
 
+	it('keeps its window while the moment moves inside it', () => {
+		const state = new ReplayState(CLIP, [], { start: T0, centre: T0 });
+		const before = state.window;
+
+		state.seek(T0 + 100_000);
+		state.seek(T0 - 100_000);
+
+		expect(state.window).toEqual(before);
+	});
+
+	it('starts with a window that shows the start, even far from the centre', () => {
+		const state = new ReplayState(CLIP, [], { start: T0, centre: T0 + 200_000 });
+
+		expect(state.window.start).toBeLessThanOrEqual(T0);
+		expect(state.window.end).toBeGreaterThanOrEqual(T0);
+		const before = state.window;
+		state.seek(T0 + 10_000);
+		expect(state.window).toEqual(before);
+	});
+
 	it('spans the window about its centre, or the whole clip', () => {
 		const state = replay();
 

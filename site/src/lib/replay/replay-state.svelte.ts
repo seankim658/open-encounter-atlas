@@ -8,7 +8,8 @@ import {
 	adjacentMark,
 	advance,
 	clamp,
-	windowFor,
+	followWindow,
+	initialWindow,
 	type KeyAction,
 	type Mark,
 	type RangeMode,
@@ -17,36 +18,55 @@ import {
 } from './timeline';
 
 export class ReplayState {
-	now = $state(0);
 	playing = $state(false);
 	speed = $state<Speed>(4);
-	mode = $state<RangeMode>('focus');
 	readonly clip: Span;
 	readonly marks: readonly Mark[];
 	readonly #centre: number;
+	#now = $state(0);
+	#mode = $state<RangeMode>('focus');
+	#window = $state<Span>({ start: 0, end: 0 });
 	#frame: number | undefined;
 	#lastFrameAt: number | undefined;
-	/** The stretch of the clip the scrubber spans. */
-	readonly window: Span;
 
 	/** Replay CLIP from START, with MARKS to step between and the default window about CENTRE. */
 	constructor(clip: Span, marks: readonly Mark[], options: { start: number; centre: number }) {
 		this.clip = clip;
 		this.marks = marks;
 		this.#centre = options.centre;
-		this.now = clamp(options.start, clip);
+		this.#now = clamp(options.start, clip);
+		this.#window = initialWindow(this.#now, this.#mode, clip, this.#centre);
 		this.#frame = undefined;
 		this.#lastFrameAt = undefined;
-		this.window = $derived(windowFor(this.now, this.mode, this.clip, this.#centre));
+	}
+
+	/** The moment the replay shows. */
+	get now(): number {
+		return this.#now;
+	}
+
+	/** The stretch of the clip the scrubber spans. */
+	get window(): Span {
+		return this.#window;
+	}
+
+	/** Whether the scrubber spans four minutes or the whole clip. */
+	get mode(): RangeMode {
+		return this.#mode;
+	}
+
+	set mode(mode: RangeMode) {
+		this.#mode = mode;
+		this.#window = initialWindow(this.#now, mode, this.clip, this.#centre);
 	}
 
 	seek(time: number): void {
-		this.now = clamp(time, this.clip);
+		this.#moveTo(clamp(time, this.clip));
 	}
 
 	play(): void {
 		if (this.playing) return;
-		if (this.now >= this.clip.end) this.now = this.clip.start;
+		if (this.#now >= this.clip.end) this.#moveTo(this.clip.start);
 		this.playing = true;
 		this.#lastFrameAt = undefined;
 		this.#frame = requestAnimationFrame(this.#tick);
@@ -83,6 +103,11 @@ export class ReplayState {
 		}
 	}
 
+	#moveTo(time: number): void {
+		this.#now = time;
+		this.#window = followWindow(this.#window, time, this.clip);
+	}
+
 	/** Stop playing, for when the page showing this replay goes away. */
 	destroy(): void {
 		this.pause();
@@ -91,8 +116,8 @@ export class ReplayState {
 	#tick = (timestamp: number): void => {
 		const elapsed = this.#lastFrameAt === undefined ? 0 : timestamp - this.#lastFrameAt;
 		this.#lastFrameAt = timestamp;
-		const next = advance(this.now, elapsed, this.speed, this.clip);
-		this.now = next.now;
+		const next = advance(this.#now, elapsed, this.speed, this.clip);
+		this.#moveTo(next.now);
 		if (next.ended) {
 			this.pause();
 			return;

@@ -10,7 +10,8 @@ import {
 	markNear,
 	marksOf,
 	relativeLabel,
-	windowFor,
+	followWindow,
+	initialWindow,
 	type Span
 } from './timeline';
 import { Track, type TrackPoint } from './track';
@@ -47,33 +48,62 @@ function point(seconds: number, altitude: number | null): TrackPoint {
 	return { time_utc: T0 + seconds * 1000, lat: 35, lon: -81, baro_altitude_ft: altitude };
 }
 
-describe('windowFor', () => {
+/** A clip long enough that windows near its middle never meet its ends. */
+const LONG_CLIP: Span = { start: T0 - 1_000_000, end: T0 + 1_000_000 };
+
+describe('initialWindow', () => {
 	it('spans four minutes about the centre by default', () => {
-		const window = windowFor(T0, 'focus', CLIP, CPA);
+		const window = initialWindow(T0, 'focus', CLIP, CPA);
 
 		expect([window.start, window.end]).toEqual([CPA - 120_000, CPA + 120_000]);
 	});
 
-	it('moves along to keep the moment shown in view', () => {
+	it('moves to show a start the default window leaves out, a little in from its edge', () => {
 		const late = CPA + 200_000;
 
-		const window = windowFor(late, 'focus', CLIP, CPA);
+		const window = initialWindow(late, 'focus', LONG_CLIP, CPA);
 
-		expect(window.start).toBeLessThanOrEqual(late);
-		expect(window.end).toBeGreaterThanOrEqual(late);
+		expect(window.start).toBe(late - 24_000);
 		expect(window.end - window.start).toBe(240_000);
 	});
 
 	it('never reaches past the clip', () => {
-		const window = windowFor(CLIP.end, 'focus', CLIP, CPA);
-
-		expect(window.end).toBe(CLIP.end);
+		expect(initialWindow(CLIP.end, 'focus', CLIP, CPA).end).toBe(CLIP.end);
+		expect(initialWindow(CLIP.start, 'focus', CLIP, CLIP.start).start).toBe(CLIP.start);
 	});
 
 	it('spans the whole clip when asked, or when the clip is shorter than the window', () => {
-		expect(windowFor(T0, 'clip', CLIP, CPA)).toEqual(CLIP);
+		expect(initialWindow(T0, 'clip', CLIP, CPA)).toEqual(CLIP);
 		const short = { start: T0, end: T0 + 60_000 };
-		expect(windowFor(T0, 'focus', short, T0)).toEqual(short);
+		expect(initialWindow(T0, 'focus', short, T0)).toEqual(short);
+	});
+});
+
+describe('followWindow', () => {
+	const current: Span = { start: T0 - 100_000, end: T0 + 140_000 };
+
+	it('stays put while the moment is inside it, so a drag moves only the thumb', () => {
+		expect(followWindow(current, current.start, CLIP)).toBe(current);
+		expect(followWindow(current, T0, CLIP)).toBe(current);
+		expect(followWindow(current, current.end, CLIP)).toBe(current);
+	});
+
+	it('pages forward when the moment passes its end, landing near the start', () => {
+		const window = followWindow(current, current.end + 1, LONG_CLIP);
+
+		expect(window).toEqual({ start: current.end + 1 - 24_000, end: current.end + 1 + 216_000 });
+	});
+
+	it('pages back when the moment passes its start, landing near the end', () => {
+		const window = followWindow(current, current.start - 1, LONG_CLIP);
+
+		expect(window.end).toBe(current.start - 1 + 24_000);
+		expect(window.end - window.start).toBe(240_000);
+	});
+
+	it('never reaches past the clip', () => {
+		expect(followWindow(current, CLIP.end, CLIP).end).toBe(CLIP.end);
+		expect(followWindow(current, CLIP.start, CLIP).start).toBe(CLIP.start);
 	});
 });
 
