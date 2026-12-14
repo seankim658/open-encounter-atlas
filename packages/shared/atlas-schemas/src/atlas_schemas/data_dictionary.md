@@ -26,6 +26,7 @@ Every path is relative to the data domain, `https://data.openencounteratlas.com/
 | `ra/events/{date}.parquet`   | One row per advisory event                                        |
 | `ra/messages/{date}.parquet` | One row per advisory message of each event                        |
 | `ra/clips/{date}.parquet`    | One row per track point of each aircraft around each event        |
+| `ra/aircraft/{date}.parquet` | One row per aircraft in the clip file, with its database record   |
 
 Dates are UTC dates in `YYYY-MM-DD` form. The Parquet files are compressed with zstd and can be read straight over HTTPS, for example with DuckDB.
 
@@ -84,13 +85,13 @@ Each entry describes one layer's files for one date.
 
 Each file is listed with what is needed to fetch and check it.
 
-| Field    | Type    | Meaning                              |
-| -------- | ------- | ------------------------------------ |
-| `kind`   | string  | `events`, `messages` or `clips`      |
-| `path`   | string  | The file's path from the data domain |
-| `rows`   | integer | The file's row count                 |
-| `bytes`  | integer | The file's size                      |
-| `sha256` | string  | The SHA-256 of the file's bytes      |
+| Field    | Type    | Meaning                                     |
+| -------- | ------- | ------------------------------------------- |
+| `kind`   | string  | `events`, `messages`, `clips` or `aircraft` |
+| `path`   | string  | The file's path from the data domain        |
+| `rows`   | integer | The file's row count                        |
+| `bytes`  | integer | The file's size                             |
+| `sha256` | string  | The SHA-256 of the file's bytes             |
 
 ## Advisory events, `ra/events/{date}.parquet`
 
@@ -224,6 +225,29 @@ A point that serves several events appears once for each of them, with that even
 The columns from `squawk` to `position_accuracy_nac_p` hold values readsb reports only on some track points, and only where the aircraft's equipment sends them. Each is empty on a point that does not report it. A value is never copied from an earlier point, so to know a value at a moment, take the latest point at or before it that reports one, and note how long before the moment that point is.
 
 A replay should not draw a straight line across two points more than `[ra] cpa_max_gap_seconds` apart, or across a point with no barometric altitude, since the aircraft may never have been on that line.
+
+## Aircraft, `ra/aircraft/{date}.parquet`
+
+What adsb.lol's aircraft database says of each aircraft in the date's clip file, as the date's release gives it. There is one row for every aircraft with points in the clip file, and no other row, so the file joins to the clips by `address`. The project publishes the same facts adsb.lol publishes, including the owner or operator, which can be a private person's name, and aircraft the database flags as LADD or PIA.
+
+A value is empty where the database has none, as for most addresses that are not ICAO addresses. The database can lag behind a sale or re-registration, so a record shows what adsb.lol held on that date.
+
+### Columns
+
+| Column              | Type           | Meaning                                                                                                                                                                                                                                |
+| ------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `date`              | date           | The UTC date of the release                                                                                                                                                                                                            |
+| `address`           | string         | The address of the aircraft                                                                                                                                                                                                            |
+| `registration`      | string         | The registration, such as `N557NN`, empty when the database has none                                                                                                                                                                   |
+| `aircraft_type`     | string         | The ICAO type code, such as `CRJ9`, empty when the database has none                                                                                                                                                                   |
+| `type_description`  | string         | The maker and model, such as `BOMBARDIER Regional Jet CRJ-900`, empty when the database has none                                                                                                                                       |
+| `owner_operator`    | string         | The owner or operator, empty when the database has none                                                                                                                                                                                |
+| `year_built`        | int32          | The year the airframe was built, empty when the database has none                                                                                                                                                                      |
+| `database_flags`    | list of string | Each flag the database sets, from `military`, `interesting`, `pia` (a Privacy ICAO Address) and `ladd` (on the FAA's Limiting Aircraft Data Displayed list). An empty list when it sets none, and null when the release gives no flags |
+| `source_repository` | string         | See provenance                                                                                                                                                                                                                         |
+| `source_release`    | string         | See provenance                                                                                                                                                                                                                         |
+| `config_sha256`     | string         | See provenance                                                                                                                                                                                                                         |
+| `pipeline_version`  | string         | See provenance                                                                                                                                                                                                                         |
 
 ## Licence and attribution
 

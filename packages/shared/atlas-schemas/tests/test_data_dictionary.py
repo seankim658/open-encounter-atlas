@@ -20,6 +20,7 @@ from atlas_schemas.published import (
     CONFIG_FOLDER,
     DATA_DICTIONARY_PATH,
     INDEX_PATH,
+    PUBLISHED_RA_AIRCRAFT_COLUMNS,
     PUBLISHED_RA_CLIP_COLUMNS,
     FileKind,
 )
@@ -40,6 +41,7 @@ PUBLISHED_FILES = {
     FileKind.EVENTS: RA_EVENT_COLUMNS,
     FileKind.MESSAGES: RA_MESSAGE_COLUMNS,
     FileKind.CLIPS: PUBLISHED_RA_CLIP_COLUMNS,
+    FileKind.AIRCRAFT: PUBLISHED_RA_AIRCRAFT_COLUMNS,
 }
 ROW = re.compile(r"^\|\s*`([a-z0-9_]+)`\s*\|\s*([^|]+?)\s*\|")
 

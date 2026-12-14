@@ -46,7 +46,7 @@ def test_reuses_files_that_still_match_the_index(tmp_path: Path) -> None:
 
     report = copy_staging(store, tmp_path / "copy")
 
-    assert report.reused == 3
+    assert report.reused == 4
     assert files_under(tmp_path / "copy") == files_under(PUBLISHED)
 
 

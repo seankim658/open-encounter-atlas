@@ -15,9 +15,11 @@ from publish_kit import (
     event_key,
     point,
     save_advisory_outputs,
+    save_aircraft_file,
     save_record,
 )
 
+from atlas_publish.aircraft_file import AircraftFileError
 from atlas_publish.builder import BuildError, DateBuilder, PublishContext
 from atlas_records.completions import load_completion_record
 from atlas_schemas.ra_events import ra_events_key
@@ -35,6 +37,7 @@ CONTEXT = PublishContext(
 STAGED_EVENTS = "staging/ra/events/2026-11-29.parquet"
 STAGED_MESSAGES = "staging/ra/messages/2026-11-29.parquet"
 STAGED_CLIPS = "staging/ra/clips/2026-11-29.parquet"
+STAGED_AIRCRAFT = "staging/ra/aircraft/2026-11-29.parquet"
 
 
 class Setup:
@@ -74,12 +77,31 @@ def test_a_staged_date_records_its_completion(setup: Setup) -> None:
     assert record.config_sha256 == PUBLISH_CONFIG_SHA256
 
 
-def test_summary_counts_events_messages_rows_and_row_groups(setup: Setup) -> None:
+def test_summary_counts_events_messages_rows_row_groups_and_aircraft(setup: Setup) -> None:
     setup.save_outputs()
     summary = setup.build()
     assert summary.startswith(
-        "publish 2026-11-29: 1 events, 1 messages and 1 clip rows in 1 row groups staged"
+        "publish 2026-11-29: 1 events, 1 messages, 1 clip rows in 1 row groups and "
+        "1 aircraft staged"
     )
+
+
+def test_a_missing_aircraft_file_is_refused(setup: Setup) -> None:
+    setup.save_outputs()
+    setup.store.delete("aircraft/2026-11-29.parquet")
+    with pytest.raises(
+        BuildError, match=re.escape("private store holds no aircraft/2026-11-29.parquet")
+    ):
+        setup.build()
+    assert not setup.store.exists(STAGED_EVENTS)
+
+
+def test_an_aircraft_without_a_record_is_refused(setup: Setup) -> None:
+    setup.save_outputs()
+    save_aircraft_file(setup.store, [], setup.scratch)
+    with pytest.raises(AircraftFileError, match="such as a71aa5"):
+        setup.build()
+    assert not setup.store.exists(STAGED_AIRCRAFT)
 
 
 def test_a_date_without_a_manifest_is_refused(setup: Setup) -> None:

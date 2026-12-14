@@ -37,6 +37,7 @@ def test_the_build_holds_every_published_kind_of_file(tmp_path: Path) -> None:
     assert [name for name in names if not name.startswith("config/")] == [
         "data-dictionary.md",
         "index.json",
+        "ra/aircraft/2026-11-29.parquet",
         "ra/clips/2026-11-29.parquet",
         "ra/events/2026-11-29.parquet",
         "ra/messages/2026-11-29.parquet",
@@ -79,4 +80,18 @@ def test_published_clip_points_keep_the_state_their_traces_report(tmp_path: Path
     assert [(address, squawks > 0, selected > 0) for address, squawks, selected in reported] == [
         ("a71aa5", True, True),
         ("a8c6e8", True, False),
+    ]
+
+
+def test_published_aircraft_are_those_in_the_published_clips(tmp_path: Path) -> None:
+    build_site_fixtures(tmp_path)
+    folder = tmp_path / "published" / "ra"
+    rows = duckdb.execute(
+        "SELECT address, registration, aircraft_type, year_built, database_flags "
+        "FROM read_parquet(?) ORDER BY address",
+        [str(folder / "aircraft" / "2026-11-29.parquet")],
+    ).fetchall()
+    assert rows == [
+        ("a71aa5", "N557NN", "CRJ9", 2014, []),
+        ("a8c6e8", "N665BC", "E145", 2004, []),
     ]

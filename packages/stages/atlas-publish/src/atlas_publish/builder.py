@@ -1,8 +1,8 @@
 """Build one date's published files into staging, from the advisory stage's outputs.
 
 A date is published only while its advisory events are current and were
-built after its latest extraction, so the event, message and clip files
-published together describe the same events. Every detection config their
+built after its latest extraction, so the event, message, clip and aircraft
+files published together describe the same events. Every detection config their
 rows or the date's entry name is staged beside them, so a reader can look
 up the settings behind any row. The files and configs are stored, then the
 date's entry naming them, then the completion record, so a date whose
@@ -22,11 +22,13 @@ from pathlib import Path
 import duckdb
 
 from atlas_parquet.writer import connect
+from atlas_publish.aircraft_file import check_published_aircraft, write_published_aircraft
 from atlas_publish.clip_file import ClipFileFacts, check_published_clips, write_published_clips
 from atlas_publish.message_file import check_messages
 from atlas_records.completions import current_record, save_completion_record
 from atlas_records.configs import load_stored_config
 from atlas_records.manifests import load_manifest
+from atlas_schemas.aircraft import aircraft_key
 from atlas_schemas.clips import clips_key
 from atlas_schemas.completion import CompletionRecord, ReleaseIdentity, release_identity
 from atlas_schemas.manifest import SourceStatus
@@ -62,6 +64,7 @@ class StagedRows:
     events: int
     messages: int
     clips: ClipFileFacts
+    aircraft: int
 
 
 @dataclass(frozen=True)
@@ -72,8 +75,9 @@ class PublishSummary:
     def describe(self, date: dt.date) -> str:
         rows = self.rows
         return (
-            f"publish {date}: {rows.events} events, {rows.messages} messages and "
-            f"{rows.clips.rows} clip rows in {rows.clips.row_groups} row groups staged, "
+            f"publish {date}: {rows.events} events, {rows.messages} messages, "
+            f"{rows.clips.rows} clip rows in {rows.clips.row_groups} row groups and "
+            f"{rows.aircraft} aircraft staged, "
             f"{self.seconds:.0f} s, process peak memory {peak_memory_mb():.0f} MB"
         )
 
@@ -96,25 +100,33 @@ class DateBuilder:
     def _stage_files(
         self, date: dt.date, scratch: Path
     ) -> tuple[tuple[PublishedFile, ...], StagedRows]:
-        """Check the advisory stage's files for DATE and stage them, with the published clips."""
+        """Check the earlier stages' files for DATE and stage them, with the published clips
+        and aircraft."""
         event_file = self._fetch(ra_events_key(date), scratch / "ra_events.parquet")
         message_file = self._fetch(ra_messages_key(date), scratch / "ra_messages.parquet")
         clip_file = self._fetch(clips_key(date), scratch / "clips.parquet")
+        aircraft_file = self._fetch(aircraft_key(date), scratch / "aircraft.parquet")
         published_clips = scratch / "published-clips.parquet"
+        published_aircraft = scratch / "published-aircraft.parquet"
         limit = self._context.clip_row_group_rows
         with connect(self._context.memory_limit_mb, scratch / "spill") as connection:
             events = count_rows(connection, event_file)
             messages = check_messages(connection, event_file, message_file)
             write_published_clips(connection, (clip_file, event_file), published_clips, limit)
             clips = check_published_clips(connection, published_clips, limit)
-            named = config_digests(connection, [event_file, message_file, published_clips])
+            sources = (aircraft_file, published_clips)
+            write_published_aircraft(connection, sources, published_aircraft)
+            aircraft = check_published_aircraft(connection, published_aircraft, published_clips)
+            published = [event_file, message_file, published_clips, published_aircraft]
+            named = config_digests(connection, published)
         self._stage_configs(named | {self._context.config_sha256})
         files = (
             self._stage(FileKind.EVENTS, date, event_file, events),
             self._stage(FileKind.MESSAGES, date, message_file, messages),
             self._stage(FileKind.CLIPS, date, published_clips, clips.rows),
+            self._stage(FileKind.AIRCRAFT, date, published_aircraft, aircraft),
         )
-        return files, StagedRows(events, messages, clips)
+        return files, StagedRows(events, messages, clips, aircraft)
 
     def _release_for(self, date: dt.date) -> ReleaseIdentity:
         manifest = load_manifest(self._store, date)

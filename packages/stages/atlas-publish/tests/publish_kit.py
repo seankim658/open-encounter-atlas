@@ -1,4 +1,4 @@
-"""Hand-written advisory events, clips and records for publishing tests."""
+"""Hand-written advisory events, clips, aircraft and records for publishing tests."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from pathlib import Path
 from atlas_parquet.writer import connect, write_rows
 from atlas_records.completions import save_completion_record
 from atlas_records.manifests import save_manifest
+from atlas_schemas.aircraft import AIRCRAFT_COLUMNS, aircraft_key
 from atlas_schemas.clips import CLIP_COLUMNS, clips_key
 from atlas_schemas.completion import CompletionRecord, release_identity
 from atlas_schemas.manifest import ReleaseAsset, SourceManifest, SourceStatus
@@ -51,6 +52,29 @@ def point(address: str, keys: Sequence[str], seconds: float) -> dict[str, object
 def track(address: str, keys: Sequence[str], count: int) -> list[dict[str, object]]:
     """Return COUNT points of ADDRESS a second apart, serving the events KEYS."""
     return [point(address, keys, 7000.0 + second) for second in range(count)]
+
+
+def aircraft(address: str) -> dict[str, object]:
+    """Return the record of ADDRESS, as extraction keeps it."""
+    return {
+        "date": DATE.isoformat(),
+        "address": address,
+        "registration": f"N{address[-3:].upper()}",
+        "aircraft_type": "CRJ9",
+        "database_flags": [],
+        "source_release": RELEASE_TAG,
+        "config_sha256": RA_CONFIG_SHA256,
+    }
+
+
+def save_aircraft_file(
+    store: ObjectStore, records: Sequence[Mapping[str, object]], scratch: Path
+) -> None:
+    """Store RECORDS as DATE's aircraft file, as extraction leaves it."""
+    path = scratch / "kit-aircraft.parquet"
+    with connect(256, scratch / "spill") as connection:
+        write_rows(connection, records, AIRCRAFT_COLUMNS, path)
+    store.put(aircraft_key(DATE), path.read_bytes())
 
 
 def write_event_file(path: Path, keys: Iterable[str], scratch: Path) -> None:
@@ -117,12 +141,17 @@ def save_advisory_outputs(
     points: Sequence[Mapping[str, object]],
     scratch: Path,
 ) -> None:
-    """Store DATE's manifest, extraction and advisory events as the earlier stages leave them."""
+    """Store DATE's manifest, extraction and advisory events as the earlier stages leave them.
+
+    The aircraft file holds a record for each aircraft POINTS hold.
+    """
     keys = list(keys)
     scratch.mkdir(parents=True, exist_ok=True)
     save_manifest(store, ok_manifest())
     write_clip_file(scratch / "kit-clips.parquet", points, scratch)
     store.put(clips_key(DATE), (scratch / "kit-clips.parquet").read_bytes())
+    addresses = sorted({str(clip_point["address"]) for clip_point in points})
+    save_aircraft_file(store, [aircraft(address) for address in addresses], scratch)
     write_event_file(scratch / "kit-events.parquet", keys, scratch)
     store.put(ra_events_key(DATE), (scratch / "kit-events.parquet").read_bytes())
     write_message_file(scratch / "kit-messages.parquet", keys, scratch)

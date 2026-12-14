@@ -96,6 +96,7 @@ def test_a_staged_date_records_each_files_rows_size_and_digest(stores: Stores) -
         ("ra/events/2026-11-29.parquet", 1),
         ("ra/messages/2026-11-29.parquet", 1),
         ("ra/clips/2026-11-29.parquet", 1),
+        ("ra/aircraft/2026-11-29.parquet", 1),
     ]
 
 
@@ -109,7 +110,7 @@ def test_staging_index_lists_staged_dates_and_dates_without_source_data(stores: 
     assert listed == [
         (FAILED_DATE, SourceStatus.FAILED, 0),
         (MISSING_DATE, SourceStatus.MISSING, 0),
-        (DATE, SourceStatus.OK, 3),
+        (DATE, SourceStatus.OK, 4),
     ]
 
 
@@ -144,6 +145,7 @@ def test_a_released_layer_is_copied_with_its_index(stores: Stores) -> None:
         f"config/{RA_CONFIG_SHA256}.toml",
         "data-dictionary.md",
         "index.json",
+        "ra/aircraft/2026-11-29.parquet",
         "ra/clips/2026-11-29.parquet",
         "ra/events/2026-11-29.parquet",
         "ra/messages/2026-11-29.parquet",
@@ -238,6 +240,7 @@ def test_every_public_file_is_served_with_its_type_and_cache_lifetime(stores: St
         "ra/events/2026-11-29.parquet": ("application/vnd.apache.parquet", changing),
         "ra/messages/2026-11-29.parquet": ("application/vnd.apache.parquet", changing),
         "ra/clips/2026-11-29.parquet": ("application/vnd.apache.parquet", changing),
+        "ra/aircraft/2026-11-29.parquet": ("application/vnd.apache.parquet", changing),
         "data-dictionary.md": ("text/markdown; charset=utf-8", changing),
         "index.json": ("application/json; charset=utf-8", changing),
     }

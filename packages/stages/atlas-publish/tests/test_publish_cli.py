@@ -73,7 +73,7 @@ def test_run_logs_what_each_date_staged(harness: Harness, caplog: pytest.LogCapt
     harness.save_outputs()
     with caplog.at_level(logging.INFO):
         harness.run("2026-11-29")
-    assert "publish 2026-11-29: 1 events, 1 messages and 1 clip rows" in caplog.text
+    assert "publish 2026-11-29: 1 events, 1 messages, 1 clip rows" in caplog.text
 
 
 def test_nightly_run_stages_a_date_whose_events_are_new(harness: Harness) -> None:

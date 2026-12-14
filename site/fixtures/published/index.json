@@ -35,6 +35,13 @@
           "rows": 1091,
           "bytes": 18834,
           "sha256": "684b1c39f7e150782074091d67d58ef5db6f230b3f4e2455edb077dae78ea090"
+        },
+        {
+          "kind": "aircraft",
+          "path": "ra/aircraft/2026-11-29.parquet",
+          "rows": 2,
+          "bytes": 2605,
+          "sha256": "2046d42e7bc7d92aa319b3a6f1e6fe1e707763a7bbf3c92d2e6a3cf4653cbc4c"
         }
       ]
     }

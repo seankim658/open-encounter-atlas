@@ -1,4 +1,4 @@
-"""Where publishing writes each date's files, and the columns of a published clip file.
+"""Where publishing writes each date's files, and the columns of its clip and aircraft files.
 
 Publishing writes every file to staging in the private store, and copies a
 released layer's files to the public store under the same path. The public
@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime as dt
 from enum import StrEnum
 
+from atlas_schemas.aircraft import AIRCRAFT_COLUMNS
 from atlas_schemas.clips import CLIP_COLUMNS
 
 STAGING_PREFIX = "staging/"
@@ -34,6 +35,7 @@ class FileKind(StrEnum):
     EVENTS = "events"
     MESSAGES = "messages"
     CLIPS = "clips"
+    AIRCRAFT = "aircraft"
 
 
 def published_path(layer: Layer, kind: FileKind, date: dt.date) -> str:
@@ -68,3 +70,7 @@ def published_clip_columns() -> tuple[tuple[str, str], ...]:
 
 PUBLISHED_RA_CLIP_COLUMNS = published_clip_columns()
 """Each published advisory clip column's name and DuckDB type."""
+
+
+PUBLISHED_RA_AIRCRAFT_COLUMNS = AIRCRAFT_COLUMNS
+"""Each published aircraft column's name and DuckDB type, the same as extraction writes."""

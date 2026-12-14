@@ -36,7 +36,12 @@ describe('parsePublishIndex', () => {
 		expect(index.data_dictionary).toBe('data-dictionary.md');
 		const entry = onlyOkEntry(index);
 		expect(entry.date).toBe('2026-11-29');
-		expect(entry.files.map((file) => file.kind)).toEqual(['events', 'messages', 'clips']);
+		expect(entry.files.map((file) => file.kind)).toEqual([
+			'events',
+			'messages',
+			'clips',
+			'aircraft'
+		]);
 	});
 
 	it('reads a date without source data as having no files', async () => {
