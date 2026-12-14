@@ -24,9 +24,12 @@
 	const ABOVE_BASELINE = -15;
 
 	// Positions on screen change whenever the map moves, so reading one follows its moves.
+	// The cleanup keeps the map it subscribed to, since the prop reads as undefined once the
+	// page that passed it is gone.
 	const followMoves = createSubscriber((update) => {
-		map.on('move', update);
-		return () => map.off('move', update);
+		const subscribed = map;
+		subscribed.on('move', update);
+		return () => subscribed.off('move', update);
 	});
 
 	function project(position: LngLat): { x: number; y: number } {
