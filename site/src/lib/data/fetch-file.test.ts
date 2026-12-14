@@ -42,7 +42,7 @@ describe('fetchVerified', () => {
 	});
 
 	it('reports a failed request as unreadable, not as a changed file', async () => {
-		const missing = new URL('ra/events/2026-11-28.parquet', FIXTURE_BASE);
+		const missing = new URL('ra/events/2026-11-26.parquet', FIXTURE_BASE);
 
 		const fetching = fetchVerified(fixtureFetcher(), missing, EVENTS);
 

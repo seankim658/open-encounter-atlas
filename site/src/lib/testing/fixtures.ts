@@ -1,16 +1,35 @@
 /**
  * Serve the published fixture files to the site's tests.
  *
- * The fixtures are the files the pipeline publishes for 2026-11-29, so tests
- * read exactly what the live site would.
+ * The fixtures are the files the pipeline publishes for 2026-11-27 to
+ * 2026-11-30, so tests read exactly what the live site would.
  */
 
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Fetcher } from '#lib/data/fetch-file.js';
+import type { OkEntry, PublishIndex } from '#lib/data/publish-index.js';
 
 export const FIXTURE_BASE = new URL('https://data.example.test/');
 export const PUBLISHED_FIXTURES = path.resolve(import.meta.dirname, '../../../fixtures/published');
+
+/** The fixture date with advisory events, the Charlotte encounter's date. */
+export const EVENT_DATE = '2026-11-29';
+/** A fixture date whose release held no advisory events. */
+export const QUIET_DATE = '2026-11-28';
+/** A fixture date whose release could not be used. */
+export const FAILED_DATE = '2026-11-27';
+/** A fixture date with no release. */
+export const MISSING_DATE = '2026-11-30';
+
+/** Return the entry INDEX lists for DATE, failing unless the date has files. */
+export function okEntryOf(index: PublishIndex, date: string = EVENT_DATE): OkEntry {
+	const entry = index.entries.find((each) => each.date === date);
+	if (entry?.source_status !== 'ok') {
+		throw new Error(`the fixture index must list ${date} with files`);
+	}
+	return entry;
+}
 
 /** Read PATH, a published path such as index.json, from the fixtures. */
 export async function readFixture(publishedPath: string): Promise<Uint8Array<ArrayBuffer>> {

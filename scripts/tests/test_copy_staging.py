@@ -46,27 +46,28 @@ def test_reuses_files_that_still_match_the_index(tmp_path: Path) -> None:
 
     report = copy_staging(store, tmp_path / "copy")
 
-    assert report.reused == 4
+    assert report.reused == 8
     assert files_under(tmp_path / "copy") == files_under(PUBLISHED)
 
 
 def test_removes_files_no_longer_staged(tmp_path: Path) -> None:
     store = staged_store(tmp_path / "private")
-    store.put("staging/ra/events/2026-11-28.parquet", b"left over")
+    store.put("staging/ra/events/2026-11-26.parquet", b"left over")
     copy_staging(store, tmp_path / "copy")
-    store.delete("staging/ra/events/2026-11-28.parquet")
+    store.delete("staging/ra/events/2026-11-26.parquet")
 
     copy_staging(store, tmp_path / "copy")
 
-    assert not (tmp_path / "copy" / "ra" / "events" / "2026-11-28.parquet").exists()
+    assert not (tmp_path / "copy" / "ra" / "events" / "2026-11-26.parquet").exists()
 
 
 def restage_index(store: LocalStore, events_sha256: str) -> None:
     """Restage the index as a rebuild writes it before the events file it names."""
     index = json.loads((PUBLISHED / "index.json").read_text())
-    for file in index["entries"][0]["files"]:
-        if file["path"] == EVENTS:
-            file["sha256"] = events_sha256
+    for entry in index["entries"]:
+        for file in entry["files"]:
+            if file["path"] == EVENTS:
+                file["sha256"] = events_sha256
     store.put("staging/index.json", json.dumps(index).encode())
 
 
@@ -127,4 +128,4 @@ def test_the_copy_holds_the_index_it_was_checked_against(tmp_path: Path) -> None
     copy_staging(store, tmp_path / "copy")
 
     index = json.loads((tmp_path / "copy" / "index.json").read_text())
-    assert index["entries"][0]["date"] == "2026-11-29"
+    assert index == json.loads((PUBLISHED / "index.json").read_text())

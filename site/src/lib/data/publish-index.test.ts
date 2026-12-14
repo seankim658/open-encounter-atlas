@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { readFixtureIndex } from '#lib/testing/fixtures.js';
+import {
+	EVENT_DATE,
+	FAILED_DATE,
+	MISSING_DATE,
+	okEntryOf,
+	QUIET_DATE,
+	readFixtureIndex
+} from '#lib/testing/fixtures.js';
 import { PublishedDataError } from './errors';
-import { fileOfKind, latestDateWithFiles, parsePublishIndex, type OkEntry } from './publish-index';
+import { fileOfKind, latestDateWithFiles, parsePublishIndex } from './publish-index';
 
 async function fixtureIndex(): Promise<Record<string, unknown>> {
 	return (await readFixtureIndex()) as Record<string, unknown>;
+}
+
+/** Return the fixture index listing only the date with events, as its first entry. */
+async function eventDateIndex(): Promise<Record<string, unknown>> {
+	const raw = await fixtureIndex();
+	raw.entries = (raw.entries as { date: string }[]).filter((entry) => entry.date === EVENT_DATE);
+	return raw;
 }
 
 function missingEntry(date: string): Record<string, unknown> {
@@ -20,22 +34,19 @@ function missingEntry(date: string): Record<string, unknown> {
 	};
 }
 
-function onlyOkEntry(index: ReturnType<typeof parsePublishIndex>): OkEntry {
-	const [entry] = index.entries;
-	if (entry?.source_status !== 'ok') {
-		throw new Error('the fixture index must start with an ok entry');
-	}
-	return entry;
-}
-
 describe('parsePublishIndex', () => {
 	it('reads the published fixture index', async () => {
 		const index = parsePublishIndex(await fixtureIndex());
 
-		expect(index.generated_at.toISOString()).toBe('2026-11-30T06:17:00.000Z');
+		expect(index.generated_at.toISOString()).toBe('2026-12-01T06:17:00.000Z');
 		expect(index.data_dictionary).toBe('data-dictionary.md');
-		const entry = onlyOkEntry(index);
-		expect(entry.date).toBe('2026-11-29');
+		expect(index.entries.map((entry) => [entry.date, entry.source_status])).toEqual([
+			[FAILED_DATE, 'failed'],
+			[QUIET_DATE, 'ok'],
+			[EVENT_DATE, 'ok'],
+			[MISSING_DATE, 'missing']
+		]);
+		const entry = okEntryOf(index);
 		expect(entry.files.map((file) => file.kind)).toEqual([
 			'events',
 			'messages',
@@ -45,12 +56,12 @@ describe('parsePublishIndex', () => {
 	});
 
 	it('reads a date without source data as having no files', async () => {
-		const raw = await fixtureIndex();
-		raw.entries = [missingEntry('2026-11-28'), ...(raw.entries as unknown[])];
+		const index = parsePublishIndex(await fixtureIndex());
 
-		const [entry] = parsePublishIndex(raw).entries;
+		const entry = index.entries.find((each) => each.date === MISSING_DATE);
 
 		expect(entry?.source_status).toBe('missing');
+		expect(entry?.source_release).toBeNull();
 		expect(entry?.files).toEqual([]);
 	});
 
@@ -85,7 +96,7 @@ describe('parsePublishIndex', () => {
 	});
 
 	it('refuses an ok date that names no files', async () => {
-		const raw = await fixtureIndex();
+		const raw = await eventDateIndex();
 		const [entry] = raw.entries as Record<string, unknown>[];
 		if (entry !== undefined) entry.files = [];
 
@@ -93,7 +104,7 @@ describe('parsePublishIndex', () => {
 	});
 
 	it('refuses a missing date that names files', async () => {
-		const raw = await fixtureIndex();
+		const raw = await eventDateIndex();
 		const [okEntry] = raw.entries as Record<string, unknown>[];
 		raw.entries = [{ ...missingEntry('2026-11-28'), files: okEntry?.files }];
 
@@ -103,7 +114,7 @@ describe('parsePublishIndex', () => {
 	});
 
 	it('refuses a digest that is not lowercase hex', async () => {
-		const raw = await fixtureIndex();
+		const raw = await eventDateIndex();
 		const [entry] = raw.entries as { files: Record<string, unknown>[] }[];
 		const [file] = entry?.files ?? [];
 		if (file !== undefined) file.sha256 = 'ABC';
@@ -114,7 +125,7 @@ describe('parsePublishIndex', () => {
 	});
 
 	it('names a file without its footer length', async () => {
-		const raw = await fixtureIndex();
+		const raw = await eventDateIndex();
 		const [entry] = raw.entries as { files: Record<string, unknown>[] }[];
 		delete entry?.files[0]?.footer_bytes;
 
@@ -122,7 +133,7 @@ describe('parsePublishIndex', () => {
 	});
 
 	it('refuses a footer that does not fit in its file', async () => {
-		const raw = await fixtureIndex();
+		const raw = await eventDateIndex();
 		const [entry] = raw.entries as { files: Record<string, unknown>[] }[];
 		const [file] = entry?.files ?? [];
 		if (file !== undefined) file.footer_bytes = Number(file.bytes) - 3;
@@ -146,10 +157,9 @@ describe('parsePublishIndex', () => {
 
 describe('latestDateWithFiles', () => {
 	it('passes over later dates without source data', async () => {
-		const raw = await fixtureIndex();
-		raw.entries = [...(raw.entries as unknown[]), missingEntry('2026-11-30')];
+		const index = parsePublishIndex(await fixtureIndex());
 
-		expect(latestDateWithFiles(parsePublishIndex(raw), 'ra')).toBe('2026-11-29');
+		expect(latestDateWithFiles(index, 'ra')).toBe(EVENT_DATE);
 	});
 
 	it('finds nothing in a layer with no dates', async () => {
@@ -161,13 +171,13 @@ describe('latestDateWithFiles', () => {
 
 describe('fileOfKind', () => {
 	it('finds the entry file of a kind', async () => {
-		const entry = onlyOkEntry(parsePublishIndex(await fixtureIndex()));
+		const entry = okEntryOf(parsePublishIndex(await fixtureIndex()));
 
 		expect(fileOfKind(entry, 'messages').path).toBe('ra/messages/2026-11-29.parquet');
 	});
 
 	it('refuses a kind the entry does not list', async () => {
-		const entry = onlyOkEntry(parsePublishIndex(await fixtureIndex()));
+		const entry = okEntryOf(parsePublishIndex(await fixtureIndex()));
 
 		expect(() => fileOfKind(entry, 'approaches')).toThrow(
 			'the ra entry of 2026-11-29 must list one approaches file, but lists 0'

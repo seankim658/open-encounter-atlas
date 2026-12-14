@@ -1,10 +1,13 @@
 """Build the published files the site's tests read, with the pipeline's own code.
 
-Extraction runs on a small release made of the repository's recorded
-2026-11-29 advisory messages and the Charlotte encounter's two real trace
-files. The advisory stage and publish then run as a nightly run would, and
-the release is copied into `published/`. The site's tests read exactly the
-files the pipeline writes, under the published layout.
+Four dates cover each way a date can read. 2026-11-29 is extracted from a
+small release made of the repository's recorded advisory messages and the
+Charlotte encounter's two real trace files. 2026-11-28 is extracted from a
+release whose advisory file is empty, so it publishes no events.
+2026-11-27 failed and 2026-11-30 is missing, so they have source manifests
+and no release. The advisory stage and publish then run as a nightly run
+would, and the release is copied into `published/`. The site's tests read
+exactly the files the pipeline writes, under the published layout.
 
 That date's clip file is small enough for one row group, so `row-groups/`
 holds a clip file in several, written by publish's own clip writer at the
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import gzip
 import hashlib
 import io
 import shutil
@@ -29,6 +33,7 @@ import tarfile
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 import duckdb
@@ -62,13 +67,19 @@ TRACE_FIXTURES = ROOT / "packages" / "stages" / "atlas-extract" / "tests" / "fix
 TRACED_AIRCRAFT = ("a71aa5", "a8c6e8")
 DEFAULT_OUTPUT = ROOT / "site" / "fixtures"
 DATE = dt.date(2026, 11, 29)
+"""The date with events, the Charlotte encounter's date."""
+QUIET_DATE = dt.date(2026, 11, 28)
+"""A date whose release holds no advisory messages, so it publishes no events."""
+FAILED_DATE = dt.date(2026, 11, 27)
+MISSING_DATE = dt.date(2026, 11, 30)
 PIPELINE_VERSION = "0.0.0+fixture"
 REPOSITORY = "adsblol/globe_history_2026"
-RELEASE_TAG = "v2026.11.29-planes-readsb-prod-0"
-FETCHED = dt.datetime(2026, 11, 30, 6, 0, tzinfo=dt.UTC)
-EXTRACTED = dt.datetime(2026, 11, 30, 6, 15, tzinfo=dt.UTC)
-BUILT = dt.datetime(2026, 11, 30, 6, 16, tzinfo=dt.UTC)
-PUBLISHED = dt.datetime(2026, 11, 30, 6, 17, tzinfo=dt.UTC)
+INSTANCE = "readsb-prod-0"
+ALLOWED_INSTANCES = ("readsb-prod-0", "readsb-staging-0")
+FETCHED = dt.datetime(2026, 12, 1, 6, 0, tzinfo=dt.UTC)
+EXTRACTED = dt.datetime(2026, 12, 1, 6, 15, tzinfo=dt.UTC)
+BUILT = dt.datetime(2026, 12, 1, 6, 16, tzinfo=dt.UTC)
+PUBLISHED = dt.datetime(2026, 12, 1, 6, 17, tzinfo=dt.UTC)
 ROW_GROUP_COPIES = 4
 """How many times the row-group clip file holds the Charlotte points, each under its own keys."""
 
@@ -80,7 +91,7 @@ def build_site_fixtures(output: Path) -> None:
 
 
 def build_published(output: Path) -> None:
-    """Replace OUTPUT with the recorded date's public files, released as a nightly run would."""
+    """Replace OUTPUT with the fixture dates' public files, released as a nightly run would."""
     if output.exists():
         shutil.rmtree(output)
     with tempfile.TemporaryDirectory() as work:
@@ -88,10 +99,15 @@ def build_published(output: Path) -> None:
         private = LocalStore(scratch / "private")
         store = SplitStore(private, LocalStore(output))
         loaded = keep_detection_config(private, CONFIG_FILE)
-        extract(private, loaded, scratch)
-        RaBuilder(private, ra_context(loaded)).build(DATE, fresh(scratch / "ra"), BUILT)
-        publish = PublishBuilder(private, publish_context(loaded))
-        publish.build(DATE, fresh(scratch / "publish"), PUBLISHED)
+        save_manifest(private, failed_manifest(FAILED_DATE))
+        save_manifest(private, missing_manifest(MISSING_DATE))
+        for release in (quiet_release(), recorded_release()):
+            date_scratch = scratch / release.date.isoformat()
+            extract(private, loaded, release, date_scratch)
+            ra = RaBuilder(private, ra_context(loaded))
+            ra.build(release.date, fresh(date_scratch / "ra"), BUILT)
+            publish = PublishBuilder(private, publish_context(loaded))
+            publish.build(release.date, fresh(date_scratch / "publish"), PUBLISHED)
         Finisher(store, frozenset({Layer.RA})).finish(PUBLISHED)
 
 
@@ -104,7 +120,7 @@ def build_row_groups(output: Path) -> None:
     with tempfile.TemporaryDirectory() as work:
         scratch = Path(work)
         private = LocalStore(scratch / "private")
-        extract(private, keep_detection_config(private, CONFIG_FILE), scratch)
+        extract(private, keep_detection_config(private, CONFIG_FILE), recorded_release(), scratch)
         clip_file = scratch / "clips.parquet"
         event_file = scratch / "events.parquet"
         with connect(400, scratch / "spill") as connection:
@@ -162,25 +178,37 @@ def row_event_keys(row: dict[str, object]) -> list[str]:
     return keys
 
 
-def extract(store: ObjectStore, loaded: LoadedConfig, scratch: Path) -> None:
-    """Extract the date from its recorded release into STORE, as a nightly run would."""
-    release = MemoryRelease(release_tar())
-    save_manifest(store, source_manifest(release.asset))
+def extract(
+    store: ObjectStore, loaded: LoadedConfig, release: MemoryRelease, scratch: Path
+) -> None:
+    """Extract RELEASE's date from it into STORE, as a nightly run would."""
+    save_manifest(store, ok_manifest(release))
     context = ExtractContext(
         advisory=loaded.config.advisory,
         config_sha256=loaded.sha256,
         pipeline_version=PIPELINE_VERSION,
         memory_limit_mb=400,
     )
-    DateExtractor(store, release, context).extract(DATE, fresh(scratch / "extract"), EXTRACTED)
+    extractor = DateExtractor(store, release, context)
+    extractor.extract(release.date, fresh(scratch / "extract"), EXTRACTED)
 
 
-def release_tar() -> bytes:
-    """Return a release of the recorded advisory messages and trace files, in a nightly order."""
+def recorded_release() -> MemoryRelease:
+    """Return the release of the recorded advisory messages and trace files, in a nightly order."""
     members = [("./acas/acas.json.gz", ADVISORY_FILE.read_bytes())]
     for address in TRACED_AIRCRAFT:
         name = f"trace_full_{address}.json"
         members.append((f"./traces/{address[-2:]}/{name}", (TRACE_FIXTURES / name).read_bytes()))
+    return MemoryRelease(DATE, tar_of(members))
+
+
+def quiet_release() -> MemoryRelease:
+    """Return a release whose advisory file holds no messages."""
+    empty = gzip.compress(b"", mtime=0)
+    return MemoryRelease(QUIET_DATE, tar_of([("./acas/acas.json.gz", empty)]))
+
+
+def tar_of(members: list[tuple[str, bytes]]) -> bytes:
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w", format=tarfile.USTAR_FORMAT) as archive:
         for name, data in members:
@@ -190,34 +218,75 @@ def release_tar() -> bytes:
     return buffer.getvalue()
 
 
+@dataclass(frozen=True)
 class MemoryRelease:
-    """Serve one release part from memory, as extraction streams parts from upstream."""
+    """Serve one date's release from memory, as extraction streams parts from upstream."""
 
-    def __init__(self, data: bytes) -> None:
-        self._data = data
-        self.asset = ReleaseAsset(
-            name=f"{RELEASE_TAG}.tar", size=len(data), sha256=hashlib.sha256(data).hexdigest()
+    date: dt.date
+    data: bytes
+
+    @property
+    def tag(self) -> str:
+        return release_tag(self.date)
+
+    @property
+    def asset(self) -> ReleaseAsset:
+        return ReleaseAsset(
+            name=f"{self.tag}.tar",
+            size=len(self.data),
+            sha256=hashlib.sha256(self.data).hexdigest(),
         )
 
     @contextmanager
     def open_part(self, release: ReleaseIdentity, asset: ReleaseAsset) -> Iterator[Iterator[bytes]]:
         if asset != self.asset:
-            raise ValueError(f"the recorded release has no part {asset.name}")
-        yield iter([self._data])
+            raise ValueError(f"the release of {self.date} has no part {asset.name}")
+        yield iter([self.data])
 
 
-def source_manifest(asset: ReleaseAsset) -> SourceManifest:
+def release_tag(date: dt.date) -> str:
+    return f"v{date:%Y.%m.%d}-planes-readsb-prod-0"
+
+
+def ok_manifest(release: MemoryRelease) -> SourceManifest:
     return SourceManifest(
-        date=DATE,
+        date=release.date,
         status=SourceStatus.OK,
         fetched_at=FETCHED,
-        allowed_instances=("readsb-prod-0", "readsb-staging-0"),
+        allowed_instances=ALLOWED_INSTANCES,
         config_sha256="0" * 64,
         pipeline_version=PIPELINE_VERSION,
         repository=REPOSITORY,
-        release_tag=RELEASE_TAG,
-        instance="readsb-prod-0",
-        assets=(asset,),
+        release_tag=release.tag,
+        instance=INSTANCE,
+        assets=(release.asset,),
+    )
+
+
+def failed_manifest(date: dt.date) -> SourceManifest:
+    """Return a manifest of DATE failed as fetch records a release it cannot use."""
+    tag = release_tag(date)
+    return SourceManifest(
+        date=date,
+        status=SourceStatus.FAILED,
+        fetched_at=FETCHED,
+        allowed_instances=ALLOWED_INSTANCES,
+        config_sha256="0" * 64,
+        pipeline_version=PIPELINE_VERSION,
+        repository=REPOSITORY,
+        release_tag=tag,
+        error=f"{REPOSITORY} release {tag} holds both a whole .tar and split .tar.aa parts",
+    )
+
+
+def missing_manifest(date: dt.date) -> SourceManifest:
+    return SourceManifest(
+        date=date,
+        status=SourceStatus.MISSING,
+        fetched_at=FETCHED,
+        allowed_instances=ALLOWED_INSTANCES,
+        config_sha256="0" * 64,
+        pipeline_version=PIPELINE_VERSION,
     )
 
 
@@ -253,7 +322,7 @@ def main() -> None:
     parser.add_argument("output", nargs="?", type=Path, default=DEFAULT_OUTPUT)
     output = parser.parse_args().output
     build_site_fixtures(output)
-    print(f"site fixtures of {DATE} written to {output}")
+    print(f"site fixtures written to {output}")
 
 
 if __name__ == "__main__":

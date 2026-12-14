@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { parseDetectionConfig } from '#lib/data/detection-config.js';
 import { readParquetRows } from '#lib/data/parquet-rows.js';
 import { CLIP_COLUMNS, EVENT_COLUMNS, type EventRow } from '#lib/data/published-columns.js';
-import { readFixture, readFixtureIndex } from '#lib/testing/fixtures.js';
+import { parsePublishIndex } from '#lib/data/publish-index.js';
+import { okEntryOf, readFixture, readFixtureIndex } from '#lib/testing/fixtures.js';
 import { separationAt, tracksByAddress } from './track';
 
 const EVENTS_PATH = 'ra/events/2026-11-29.parquet';
@@ -26,8 +27,8 @@ async function fixtureEvents(): Promise<EventRow[]> {
 }
 
 async function fixtureGapLimit(): Promise<number> {
-	const index = (await readFixtureIndex()) as { entries: { config_sha256: string }[] };
-	const path = `config/${index.entries[0]?.config_sha256 ?? ''}.toml`;
+	const entry = okEntryOf(parsePublishIndex(await readFixtureIndex()));
+	const path = `config/${entry.config_sha256}.toml`;
 	const config = parseDetectionConfig((await readFixture(path)).buffer, path);
 	return config.ra.cpa_max_gap_seconds;
 }

@@ -1,16 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FIXTURE_BASE, fixtureFetcher } from '#lib/testing/fixtures.js';
+import { FIXTURE_BASE, fixtureFetcher, okEntryOf } from '#lib/testing/fixtures.js';
 import { FileChangedError, PublishedDataError } from './errors';
 import type { AircraftRow } from './published-columns';
 import { checkOneRowEach, loadWithFreshRetry, PublishedData } from './published-data';
 import type { OkEntry } from './publish-index';
 
 async function fixtureEntry(data: PublishedData): Promise<OkEntry> {
-	const [entry] = (await data.index()).entries;
-	if (entry?.source_status !== 'ok') {
-		throw new Error('the fixture index must start with an ok entry');
-	}
-	return entry;
+	return okEntryOf(await data.index());
 }
 
 describe('PublishedData', () => {
@@ -57,7 +53,7 @@ describe('PublishedData', () => {
 		const data = new PublishedData(FIXTURE_BASE, fetcher);
 		const init = { cache: 'no-cache' } as const;
 
-		const entry = (await data.index(init)).entries[0] as OkEntry;
+		const entry = okEntryOf(await data.index(init));
 		await data.events(entry, init);
 		await data.config(entry, init);
 

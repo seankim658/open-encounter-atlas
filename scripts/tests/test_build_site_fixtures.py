@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import json
 from pathlib import Path
 
 import duckdb
@@ -37,12 +38,37 @@ def test_the_build_holds_every_published_kind_of_file(tmp_path: Path) -> None:
     assert [name for name in names if not name.startswith("config/")] == [
         "data-dictionary.md",
         "index.json",
+        "ra/aircraft/2026-11-28.parquet",
         "ra/aircraft/2026-11-29.parquet",
+        "ra/clips/2026-11-28.parquet",
         "ra/clips/2026-11-29.parquet",
+        "ra/events/2026-11-28.parquet",
         "ra/events/2026-11-29.parquet",
+        "ra/messages/2026-11-28.parquet",
         "ra/messages/2026-11-29.parquet",
     ]
     assert len([name for name in names if name.startswith("config/")]) == 1
+
+
+def test_the_index_lists_a_date_of_each_source_status(tmp_path: Path) -> None:
+    build_site_fixtures(tmp_path)
+    index = json.loads((tmp_path / "published" / "index.json").read_text())
+    statuses = [(entry["date"], entry["source_status"]) for entry in index["entries"]]
+    assert statuses == [
+        ("2026-11-27", "failed"),
+        ("2026-11-28", "ok"),
+        ("2026-11-29", "ok"),
+        ("2026-11-30", "missing"),
+    ]
+
+
+def test_the_quiet_date_publishes_files_without_rows(tmp_path: Path) -> None:
+    build_site_fixtures(tmp_path)
+    folder = tmp_path / "published" / "ra"
+    for kind in ("events", "messages", "clips", "aircraft"):
+        path = folder / kind / "2026-11-28.parquet"
+        rows = duckdb.execute("SELECT count(*) FROM read_parquet(?)", [str(path)]).fetchall()
+        assert rows == [(0,)], f"{path} must hold no rows"
 
 
 def test_the_row_group_clip_file_spans_events_across_row_groups(tmp_path: Path) -> None:

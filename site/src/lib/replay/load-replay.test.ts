@@ -1,10 +1,10 @@
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PublishedData } from '#lib/data/published-data.js';
 import { startRangeServer, type RangeServer } from '#lib/dev/range-server.js';
-import { PUBLISHED_FIXTURES } from '#lib/testing/fixtures.js';
+import { MISSING_DATE, PUBLISHED_FIXTURES } from '#lib/testing/fixtures.js';
 import { loadReplay, ReplayNotFoundError } from './load-replay';
 
 const CHARLOTTE = '2026-11-29:a71aa5:01:58:34.2';
@@ -27,23 +27,6 @@ function data(): PublishedData {
 	return new PublishedData(server.url, fetch);
 }
 
-/** Add a date without source data to the served index. */
-async function addMissingDate(date: string): Promise<void> {
-	const file = path.join(root, 'index.json');
-	const index = JSON.parse(await readFile(file, 'utf8')) as { entries: unknown[] };
-	index.entries.push({
-		date,
-		layer: 'ra',
-		source_status: 'missing',
-		source_repository: null,
-		source_release: null,
-		config_sha256: null,
-		pipeline_version: null,
-		files: []
-	});
-	await writeFile(file, JSON.stringify(index));
-}
-
 describe('loadReplay', () => {
 	it('loads an event with its clips, config and partner', async () => {
 		const replay = await loadReplay(data(), '2026-11-29', CHARLOTTE);
@@ -56,15 +39,13 @@ describe('loadReplay', () => {
 	});
 
 	it('reports a date without source data as having none', async () => {
-		await addMissingDate('2026-11-30');
-
-		const replay = await loadReplay(data(), '2026-11-30', '2026-11-30:a71aa5:01:00:00.0');
+		const replay = await loadReplay(data(), MISSING_DATE, `${MISSING_DATE}:a71aa5:01:00:00.0`);
 
 		expect(replay.status).toBe('no-data');
 	});
 
 	it('cannot find a date the index does not list', async () => {
-		await expect(loadReplay(data(), '2026-11-28', '2026-11-28:a71aa5:01:00:00.0')).rejects.toThrow(
+		await expect(loadReplay(data(), '2026-11-26', '2026-11-26:a71aa5:01:00:00.0')).rejects.toThrow(
 			ReplayNotFoundError
 		);
 	});

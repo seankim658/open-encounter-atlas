@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parquetMetadata } from 'hyparquet';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PUBLISHED_FIXTURES, readFixtureIndex } from '#lib/testing/fixtures.js';
+import { okEntryOf, PUBLISHED_FIXTURES, readFixtureIndex } from '#lib/testing/fixtures.js';
 import { startRangeServer, type RangeServer } from '#lib/dev/range-server.js';
 import { FileChangedError, PublishedDataError } from './errors';
 import type { Fetcher } from './fetch-file';
@@ -43,10 +43,7 @@ async function serve(fixtures: string): Promise<URL> {
 
 /** Return the fixture's entry, listing the clip file being served as it is now. */
 async function entryForServedClips(): Promise<OkEntry> {
-	const [entry] = parsePublishIndex(await readFixtureIndex()).entries;
-	if (entry?.source_status !== 'ok') {
-		throw new Error('the fixture index must start with an ok entry');
-	}
+	const entry = okEntryOf(parsePublishIndex(await readFixtureIndex()));
 	const bytes = await readFile(path.join(root, CLIPS_PATH));
 	const clips = {
 		kind: 'clips',
