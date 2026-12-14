@@ -1,14 +1,14 @@
 /**
  * Load everything a replay page shows for one event.
  *
- * The date's events, messages and config and the event's clip points are
- * fetched together once the index names the date's files. A date without
+ * The date's events, messages, aircraft records and config and the event's
+ * clip points are fetched together once the index names the date's files. A date without
  * source data is reported as such, never as a date without the event, so a
  * gap in the archive is never mistaken for a quiet day.
  */
 
 import type { DetectionConfig } from '#lib/data/detection-config.js';
-import type { ClipRow } from '#lib/data/published-columns.js';
+import type { AircraftRow, ClipRow } from '#lib/data/published-columns.js';
 import { loadWithFreshRetry, type PublishedData } from '#lib/data/published-data.js';
 import type { NoDataEntry, OkEntry } from '#lib/data/publish-index.js';
 import { eventView, type EventView } from './event-view';
@@ -26,6 +26,7 @@ export type ReplayData =
 			dictionaryPath: string;
 			view: EventView;
 			clips: ClipRow[];
+			aircraft: AircraftRow[];
 			config: DetectionConfig;
 	  };
 
@@ -45,9 +46,10 @@ export async function loadReplay(
 		if (entry.source_status !== 'ok') {
 			return { status: 'no-data', entry, dictionaryPath };
 		}
-		const [events, messages, config, clips] = await Promise.all([
+		const [events, messages, aircraft, config, clips] = await Promise.all([
 			data.events(entry, init),
 			data.messages(entry, init),
+			data.aircraft(entry, init),
 			data.config(entry, init),
 			data.clips(entry, eventKey, init)
 		]);
@@ -56,6 +58,6 @@ export async function loadReplay(
 			throw new ReplayNotFoundError(`${date} has no advisory event ${eventKey}`);
 		}
 		const view = eventView(event, { events, messages }, clips);
-		return { status: 'ok', entry, dictionaryPath, config, clips, view };
+		return { status: 'ok', entry, dictionaryPath, config, clips, aircraft, view };
 	});
 }

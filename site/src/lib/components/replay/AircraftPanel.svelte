@@ -1,11 +1,21 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { DetectionConfig } from '#lib/data/detection-config.js';
+	import type { AircraftRow } from '#lib/data/published-columns.js';
 	import { positionParts, utcClock, wholeNumber } from '#lib/format.js';
-	import { nameOf, type EventView, type Role } from '#lib/replay/event-view.js';
+	import { faaRegistryUrl, flagLabel, isEmptyRecord } from '#lib/replay/aircraft-record.js';
+	import { nameOf, type Aircraft, type EventView, type Role } from '#lib/replay/event-view.js';
 	import { eventParams } from '#lib/routes/event-address.js';
 
-	let { view, config }: { view: EventView; config: DetectionConfig } = $props();
+	let {
+		view,
+		config,
+		records
+	}: {
+		view: EventView;
+		config: DetectionConfig;
+		records: ReadonlyMap<string, AircraftRow>;
+	} = $props();
 
 	const event = $derived(view.event);
 	const [latitude, longitude] = $derived(positionParts(view.event.lat, view.event.lon));
@@ -22,10 +32,58 @@
 		nearby: 'bg-nearby'
 	};
 
+	/** Join the record's type, maker and model and year built, leaving out any it lacks. */
+	function typeOf(record: AircraftRow): string {
+		const built = record.year_built === null ? null : `built ${String(record.year_built)}`;
+		const parts = [record.aircraft_type, record.type_description, built];
+		return parts.filter((part) => part !== null).join(' · ');
+	}
+
 	function rate(value: number | null): string {
 		return value === null ? '—' : `${wholeNumber(value)} ft/min`;
 	}
 </script>
+
+{#snippet record(aircraft: Aircraft)}
+	{@const row = records.get(aircraft.address)}
+	{@const registry = faaRegistryUrl(row?.registration ?? null)}
+	{#if row === undefined || isEmptyRecord(row)}
+		<div class="font-mono text-[13px] text-ink-soft">
+			{aircraft.address}{aircraft.aircraftType ? ` · ${aircraft.aircraftType}` : ''}
+		</div>
+		{#if aircraft.clipped}
+			<p class="text-[13px] text-ink-soft">adsb.lol’s database has no record of this aircraft.</p>
+		{/if}
+	{:else}
+		<div class="font-mono text-[13px] text-ink-soft">{aircraft.address}</div>
+		<dl class="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px]">
+			{#if row.registration !== null}
+				<dt class="text-muted-foreground">Registration</dt>
+				<dd class="font-mono">
+					{#if registry === null}
+						{row.registration}
+					{:else}
+						<a href={registry} rel="external noopener">
+							{row.registration}<span class="sr-only">, FAA registry entry</span>
+						</a>
+					{/if}
+				</dd>
+			{/if}
+			{#if typeOf(row) !== ''}
+				<dt class="text-muted-foreground">Type</dt>
+				<dd>{typeOf(row)}</dd>
+			{/if}
+			{#if row.owner_operator !== null}
+				<dt class="text-muted-foreground">Owner or operator</dt>
+				<dd>{row.owner_operator}</dd>
+			{/if}
+			{#if row.database_flags !== null && row.database_flags.length > 0}
+				<dt class="text-muted-foreground">Flags</dt>
+				<dd>{row.database_flags.map(flagLabel).join(', ')}</dd>
+			{/if}
+		</dl>
+	{/if}
+{/snippet}
 
 <section
 	aria-labelledby="aircraft-heading"
@@ -40,9 +98,7 @@
 					{nameOf(aircraft)}
 					<span class="font-normal text-muted-foreground">· {roleLabel[aircraft.role]}</span>
 				</div>
-				<div class="font-mono text-[13px] text-ink-soft">
-					{aircraft.address}{aircraft.aircraftType ? ` · ${aircraft.aircraftType}` : ''}
-				</div>
+				{@render record(aircraft)}
 				{#if aircraft.role === 'threat' && view.partner?.address === aircraft.address}
 					<a
 						href={resolve(
@@ -72,6 +128,11 @@
 					{wholeNumber(config.advisory.nearby_ft)} ft at the first message. They are drawn in grey, and
 					none is marked as the threat.
 				</p>
+				<ul class="mt-2 flex flex-col gap-2.5">
+					{#each nearby as aircraft (aircraft.address)}
+						<li class="text-foreground">{@render record(aircraft)}</li>
+					{/each}
+				</ul>
 			{/if}
 		</div>
 	{/if}

@@ -27,7 +27,11 @@
 			label: 'Day’s messages (Parquet)',
 			href: dataFileUrl(base, fileOfKind(entry, 'messages').path)
 		},
-		{ label: 'Day’s clips (Parquet)', href: dataFileUrl(base, fileOfKind(entry, 'clips').path) }
+		{ label: 'Day’s clips (Parquet)', href: dataFileUrl(base, fileOfKind(entry, 'clips').path) },
+		{
+			label: 'Day’s aircraft (Parquet)',
+			href: dataFileUrl(base, fileOfKind(entry, 'aircraft').path)
+		}
 	]);
 	const configUrl = $derived(dataFileUrl(base, detectionConfigPath(entry.config_sha256)));
 </script>

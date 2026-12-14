@@ -28,13 +28,14 @@ function data(): PublishedData {
 }
 
 describe('loadReplay', () => {
-	it('loads an event with its clips, config and partner', async () => {
+	it('loads an event with its clips, aircraft records, config and partner', async () => {
 		const replay = await loadReplay(data(), '2026-11-29', CHARLOTTE);
 
 		if (replay.status !== 'ok') throw new Error('the Charlotte date must have data');
 		expect(replay.view.event.event_key).toBe(CHARLOTTE);
 		expect(replay.view.partner?.address).toBe('a8c6e8');
 		expect(replay.clips).toHaveLength(547);
+		expect(replay.aircraft.map((record) => record.address).sort()).toEqual(['a71aa5', 'a8c6e8']);
 		expect(replay.config.ra.cpa_max_gap_seconds).toBe(30);
 	});
 

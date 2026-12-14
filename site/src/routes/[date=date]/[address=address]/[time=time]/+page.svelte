@@ -8,7 +8,9 @@
 	import ReplayMap from '#lib/components/replay/ReplayMap.svelte';
 	import SourceSection from '#lib/components/replay/SourceSection.svelte';
 	import { longDate } from '#lib/format.js';
+	import { recordsByAddress } from '#lib/replay/aircraft-record.js';
 	import { headline } from '#lib/replay/event-view.js';
+	import type { AircraftRow } from '#lib/data/published-columns.js';
 	import { ReplayState } from '#lib/replay/replay-state.svelte.js';
 	import { clipSpan, focusCentre, marksOf } from '#lib/replay/timeline.js';
 	import { tracksByAddress, type Track } from '#lib/replay/track.js';
@@ -19,6 +21,9 @@
 	const replay = $derived(data.replay);
 	const tracks = $derived(
 		replay.status === 'ok' ? tracksByAddress(replay.clips) : new Map<string, Track>()
+	);
+	const records = $derived(
+		replay.status === 'ok' ? recordsByAddress(replay.aircraft) : new Map<string, AircraftRow>()
 	);
 	// A new event, as after following a link to its partner, gets a replay of its own.
 	const playback = $derived.by(() => {
@@ -75,7 +80,7 @@
 							}
 						: undefined}
 				/>
-				<AircraftPanel view={replay.view} config={replay.config} />
+				<AircraftPanel view={replay.view} config={replay.config} {records} />
 			</aside>
 		</div>
 		<SourceSection
