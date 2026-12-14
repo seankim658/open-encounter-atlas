@@ -19,8 +19,8 @@ import { parsePublishIndex, type OkEntry } from './publish-index';
 const CLIPS_PATH = 'ra/clips/2026-11-29.parquet';
 const ROW_GROUP_FIXTURES = path.resolve(PUBLISHED_FIXTURES, '../row-groups');
 const CHARLOTTE = '2026-11-29:a71aa5:01:58:34.2';
-// Larger than the row-group fixture's footer, and smaller than the file.
-const SMALL_FOOTER_FETCH = 12 * 1024;
+// Read even a small fixture by range requests, as a busy day's file is read.
+const RANGE_READS = { wholeFileBytes: 0 };
 
 let root: string;
 let server: RangeServer;
@@ -53,9 +53,15 @@ async function entryForServedClips(): Promise<OkEntry> {
 		path: CLIPS_PATH,
 		rows: 0,
 		bytes: bytes.byteLength,
-		sha256: createHash('sha256').update(bytes).digest('hex')
+		sha256: createHash('sha256').update(bytes).digest('hex'),
+		footer_bytes: footerBytes(bytes)
 	};
 	return { ...entry, files: [...entry.files.filter((file) => file.kind !== 'clips'), clips] };
+}
+
+/** Return how many bytes at the end of BYTES, a Parquet file, hold its footer. */
+function footerBytes(bytes: Buffer): number {
+	return bytes.readUInt32LE(bytes.byteLength - 8) + 8;
 }
 
 /** Return each row group's byte span in the served clip file, as [first, after last]. */
@@ -127,9 +133,21 @@ describe('PublishedData.clips', () => {
 		expect(points).toEqual([]);
 	});
 
+	it('first fetches exactly the footer the index lists', async () => {
+		const base = await serve(ROW_GROUP_FIXTURES);
+		const data = new PublishedData(base, fetch, RANGE_READS);
+		const entry = await entryForServedClips();
+		const clips = entry.files.find((file) => file.kind === 'clips');
+
+		await data.clips(entry, '2026-11-29:a8c6e8:02:58:34.5');
+
+		const [footer] = requestedSpans(clips?.bytes ?? 0);
+		expect(footer).toEqual([(clips?.bytes ?? 0) - (clips?.footer_bytes ?? 0), clips?.bytes ?? 0]);
+	});
+
 	it('fetches only the row groups whose key range holds the event', async () => {
 		const base = await serve(ROW_GROUP_FIXTURES);
-		const data = new PublishedData(base, fetch, { footerFetchBytes: SMALL_FOOTER_FETCH });
+		const data = new PublishedData(base, fetch, RANGE_READS);
 		const entry = await entryForServedClips();
 		const spans = await rowGroupSpans();
 		expect(spans).toHaveLength(3);
@@ -149,7 +167,7 @@ describe('PublishedData.clips', () => {
 
 	it('reads an event whose points run from one row group into the next', async () => {
 		const base = await serve(ROW_GROUP_FIXTURES);
-		const data = new PublishedData(base, fetch, { footerFetchBytes: SMALL_FOOTER_FETCH });
+		const data = new PublishedData(base, fetch, RANGE_READS);
 
 		const points = await data.clips(await entryForServedClips(), '2026-11-29:a71aa5:04:58:34.2');
 
@@ -169,9 +187,7 @@ describe('PublishedData.clips', () => {
 			}
 			return response;
 		};
-		const data = new PublishedData(base, replaceAfterFooter, {
-			footerFetchBytes: SMALL_FOOTER_FETCH
-		});
+		const data = new PublishedData(base, replaceAfterFooter, RANGE_READS);
 
 		await expect(data.clips(entry, CHARLOTTE)).rejects.toThrow(/changed while it was being read/);
 		expect(server.requests.at(-1)?.status).toBe(412);

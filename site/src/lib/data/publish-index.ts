@@ -24,13 +24,26 @@ const UtcDate = v.pipe(
 	v.check(isCalendarDate, 'must be a real calendar date')
 );
 
-const PublishedFileSchema = v.object({
-	kind: v.pipe(v.string(), v.nonEmpty('must not be empty')),
-	path: v.pipe(v.string(), v.nonEmpty('must not be empty')),
-	rows: v.pipe(v.number(), v.safeInteger('must be a whole number'), v.minValue(0)),
-	bytes: v.pipe(v.number(), v.safeInteger('must be a whole number'), v.minValue(0)),
-	sha256: Sha256
-});
+// A Parquet file starts with four magic bytes, so its footer leaves room for them.
+const LEADING_MAGIC_BYTES = 4;
+
+const PublishedFileSchema = v.pipe(
+	v.object({
+		kind: v.pipe(v.string(), v.nonEmpty('must not be empty')),
+		path: v.pipe(v.string(), v.nonEmpty('must not be empty')),
+		rows: v.pipe(v.number(), v.safeInteger('must be a whole number'), v.minValue(0)),
+		bytes: v.pipe(v.number(), v.safeInteger('must be a whole number'), v.minValue(0)),
+		sha256: Sha256,
+		footer_bytes: v.pipe(v.number(), v.safeInteger('must be a whole number'), v.minValue(1))
+	}),
+	v.forward(
+		v.check(
+			(file) => file.footer_bytes <= file.bytes - LEADING_MAGIC_BYTES,
+			'must fit in the file after its leading magic bytes'
+		),
+		['footer_bytes']
+	)
+);
 
 const OkEntrySchema = v.object({
 	date: UtcDate,

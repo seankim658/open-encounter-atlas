@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FIXTURE_BASE, fixtureFetcher } from '#lib/testing/fixtures.js';
 import { FileChangedError, PublishedDataError } from './errors';
-import { loadWithFreshRetry, PublishedData } from './published-data';
+import type { AircraftRow } from './published-columns';
+import { checkOneRowEach, loadWithFreshRetry, PublishedData } from './published-data';
 import type { OkEntry } from './publish-index';
 
 async function fixtureEntry(data: PublishedData): Promise<OkEntry> {
@@ -24,6 +25,31 @@ describe('PublishedData', () => {
 		expect(events).toHaveLength(entry.files.find((file) => file.kind === 'events')?.rows ?? -1);
 		expect(messages).toHaveLength(109);
 		expect(config.ra.cpa_max_gap_seconds).toBe(30);
+	});
+
+	it('reads the record of each aircraft in a date’s clips', async () => {
+		const data = new PublishedData(FIXTURE_BASE, fixtureFetcher());
+
+		const aircraft = await data.aircraft(await fixtureEntry(data));
+
+		expect(aircraft.map((row) => [row.address, row.registration, row.year_built])).toEqual([
+			['a71aa5', 'N557NN', 2014],
+			['a8c6e8', 'N665BC', 2004]
+		]);
+		expect(aircraft[0]).toMatchObject({
+			aircraft_type: 'CRJ9',
+			type_description: 'BOMBARDIER Regional Jet CRJ-900',
+			owner_operator: 'AMERICAN AIRLINES INC',
+			database_flags: []
+		});
+	});
+
+	it('refuses an aircraft file with two rows for one aircraft', () => {
+		const row = { address: 'a71aa5' } as AircraftRow;
+
+		expect(() => {
+			checkOneRowEach([row, row], 'ra/aircraft/2026-11-29.parquet');
+		}).toThrow(PublishedDataError);
 	});
 
 	it('passes request options to every fetch', async () => {

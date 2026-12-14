@@ -5,17 +5,20 @@
  * against the data dictionary, and each row's provenance against its date's
  * entry. A file read whole must have the size and SHA-256 the index lists.
  * A clip file is read in parts, so it must instead keep the listed size and
- * one version throughout the read.
+ * one version throughout the read, and its first request fetches exactly
+ * the footer the index lists.
  */
 
 import { fetchDetectionConfig, type DetectionConfig } from './detection-config';
-import { FileChangedError } from './errors';
+import { FileChangedError, PublishedDataError } from './errors';
 import { fetchJson, fetchVerified, type Fetcher } from './fetch-file';
-import { FOOTER_FETCH_BYTES, readParquetRows, type ColumnSpecs, type RowOf } from './parquet-rows';
+import { WHOLE_FILE_BYTES, readParquetRows, type ColumnSpecs, type RowOf } from './parquet-rows';
 import {
+	AIRCRAFT_COLUMNS,
 	CLIP_COLUMNS,
 	EVENT_COLUMNS,
 	MESSAGE_COLUMNS,
+	type AircraftRow,
 	type ClipRow,
 	type EventRow,
 	type MessageRow,
@@ -32,20 +35,20 @@ import { RangeFile } from './range-file';
 import { dataFileUrl } from './source';
 
 export interface PublishedDataOptions {
-	/** How much of a clip file's end to fetch first for its footer. */
-	footerFetchBytes?: number;
+	/** Fetch a clip file smaller than this whole, in one request. */
+	wholeFileBytes?: number;
 }
 
 export class PublishedData {
 	readonly #base: URL;
 	readonly #fetcher: Fetcher;
-	readonly #footerFetchBytes: number;
+	readonly #wholeFileBytes: number;
 
 	/** Read the files under BASE, a data address from dataBaseUrl, fetching with FETCHER. */
 	constructor(base: URL, fetcher: Fetcher, options: PublishedDataOptions = {}) {
 		this.#base = base;
 		this.#fetcher = fetcher;
-		this.#footerFetchBytes = options.footerFetchBytes ?? FOOTER_FETCH_BYTES;
+		this.#wholeFileBytes = options.wholeFileBytes ?? WHOLE_FILE_BYTES;
 	}
 
 	/** Fetch and check the index. */
@@ -74,9 +77,20 @@ export class PublishedData {
 		const rows = await readParquetRows(source, CLIP_COLUMNS, {
 			path: file.path,
 			filter: { event_key: { $eq: eventKey } },
-			footerFetchBytes: this.#footerFetchBytes
+			footerBytes: file.footer_bytes,
+			wholeFileBytes: this.#wholeFileBytes
 		});
 		checkProvenance(rows, entry, file.path);
+		return rows;
+	}
+
+	/**
+	 * Fetch and read the aircraft file ENTRY lists, the database record of each
+	 * aircraft in the date's clips, one row each.
+	 */
+	async aircraft(entry: OkEntry, init?: RequestInit): Promise<AircraftRow[]> {
+		const rows = await this.#wholeFileRows(entry, 'aircraft', AIRCRAFT_COLUMNS, init);
+		checkOneRowEach(rows, fileOfKind(entry, 'aircraft').path);
 		return rows;
 	}
 
@@ -133,6 +147,19 @@ export function checkProvenance(
 			}
 		}
 	});
+}
+
+/** Fail unless every aircraft of ROWS, read from PATH, has one row. */
+export function checkOneRowEach(rows: readonly AircraftRow[], path: string): void {
+	const seen = new Set<string>();
+	for (const row of rows) {
+		if (seen.has(row.address)) {
+			throw new PublishedDataError(
+				`${path} must have one row for each aircraft, but has more for ${row.address}`
+			);
+		}
+		seen.add(row.address);
+	}
 }
 
 /**

@@ -8,7 +8,12 @@
 import { describe, expect, it } from 'vitest';
 import { readFixture } from '#lib/testing/fixtures.js';
 import type { ColumnSpecs } from './parquet-rows';
-import { CLIP_COLUMNS, EVENT_COLUMNS, MESSAGE_COLUMNS } from './published-columns';
+import {
+	AIRCRAFT_COLUMNS,
+	CLIP_COLUMNS,
+	EVENT_COLUMNS,
+	MESSAGE_COLUMNS
+} from './published-columns';
 
 async function dictionary(): Promise<string> {
 	return new TextDecoder().decode(await readFixture('data-dictionary.md'));
@@ -55,5 +60,11 @@ describe('published column declarations', () => {
 		const documented = documentedColumns(await dictionary(), 'ra/clips/{date}.parquet');
 
 		expect(declaredColumns(CLIP_COLUMNS)).toEqual(documented);
+	});
+
+	it('name and type every aircraft column as the dictionary does, in its order', async () => {
+		const documented = documentedColumns(await dictionary(), 'ra/aircraft/{date}.parquet');
+
+		expect(declaredColumns(AIRCRAFT_COLUMNS)).toEqual(documented);
 	});
 });

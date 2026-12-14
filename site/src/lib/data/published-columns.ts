@@ -87,9 +87,23 @@ export const CLIP_COLUMNS = {
 	...PROVENANCE
 } as const;
 
+// Every database value is empty where adsb.lol's database has none.
+export const AIRCRAFT_COLUMNS = {
+	date: required('date'),
+	address: required('string'),
+	registration: nullable('string'),
+	aircraft_type: nullable('string'),
+	type_description: nullable('string'),
+	owner_operator: nullable('string'),
+	year_built: nullable('int32'),
+	database_flags: nullable('list of string'),
+	...PROVENANCE
+} as const;
+
 export type EventRow = RowOf<typeof EVENT_COLUMNS>;
 export type MessageRow = RowOf<typeof MESSAGE_COLUMNS>;
 export type ClipRow = RowOf<typeof CLIP_COLUMNS>;
+export type AircraftRow = RowOf<typeof AIRCRAFT_COLUMNS>;
 
 /** The columns every published row records where it came from. */
 export type Provenance = RowOf<typeof PROVENANCE> & { date: string };

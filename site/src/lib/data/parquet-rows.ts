@@ -12,6 +12,7 @@
  *
  * A file is read from its footer, then only the row groups a filter can
  * match, so a file read by range requests costs only the parts it needs.
+ * Given the footer's length, the first request fetches exactly the footer.
  */
 
 import {
@@ -77,17 +78,23 @@ const PARSERS: Partial<ParquetParsers> = {
 };
 
 /**
- * How much of a file's end to fetch first for its footer. A file this small
- * is fetched whole in that one request. A larger footer takes a second.
+ * A file smaller than this is fetched whole in one request, since one round
+ * trip costs less than fetching its footer and then its row groups.
  */
-export const FOOTER_FETCH_BYTES = 64 * 1024;
+export const WHOLE_FILE_BYTES = 64 * 1024;
+
+/** How much of a file's end to fetch first when its footer length is not known. */
+const UNKNOWN_FOOTER_FETCH_BYTES = 64 * 1024;
 
 export interface ReadOptions {
 	/** The file's published path, to name it in errors. */
 	path: string;
 	/** Read only rows this matches, skipping row groups whose statistics rule it out. */
 	filter?: ParquetQueryFilter;
-	footerFetchBytes?: number;
+	/** How many bytes at the file's end hold its footer, so the first fetch is exactly that. */
+	footerBytes?: number;
+	/** Fetch a file smaller than this whole, in one request. */
+	wholeFileBytes?: number;
 }
 
 /** Read the rows of FILE, a Parquet file, through COLUMNS. */
@@ -96,14 +103,19 @@ export async function readParquetRows<S extends ColumnSpecs>(
 	columns: S,
 	options: ReadOptions
 ): Promise<RowOf<S>[]> {
-	const { path, filter, footerFetchBytes = FOOTER_FETCH_BYTES } = options;
+	const {
+		path,
+		filter,
+		footerBytes = UNKNOWN_FOOTER_FETCH_BYTES,
+		wholeFileBytes = WHOLE_FILE_BYTES
+	} = options;
 	// cachedAsyncBuffer calls slice detached from FILE, so it is bound here.
 	const bound: AsyncBuffer = {
 		byteLength: file.byteLength,
 		slice: (start, end) => file.slice(start, end)
 	};
-	const source = cachedAsyncBuffer(bound, { minSize: footerFetchBytes });
-	const metadata = await readMetadata(source, path, footerFetchBytes);
+	const source = cachedAsyncBuffer(bound, { minSize: wholeFileBytes });
+	const metadata = await readMetadata(source, path, footerBytes);
 	checkColumns(metadata, columns, path);
 	const rows = await parquetReadObjects({
 		file: source,
@@ -119,10 +131,10 @@ export async function readParquetRows<S extends ColumnSpecs>(
 async function readMetadata(
 	source: AsyncBuffer,
 	path: string,
-	footerFetchBytes: number
+	footerBytes: number
 ): Promise<FileMetaData> {
 	try {
-		return await parquetMetadataAsync(source, { initialFetchSize: footerFetchBytes });
+		return await parquetMetadataAsync(source, { initialFetchSize: footerBytes });
 	} catch (error) {
 		if (error instanceof PublishedDataError) {
 			throw error;

@@ -113,6 +113,25 @@ describe('parsePublishIndex', () => {
 		);
 	});
 
+	it('names a file without its footer length', async () => {
+		const raw = await fixtureIndex();
+		const [entry] = raw.entries as { files: Record<string, unknown>[] }[];
+		delete entry?.files[0]?.footer_bytes;
+
+		expect(() => parsePublishIndex(raw)).toThrow('entries.0.files.0.footer_bytes is missing');
+	});
+
+	it('refuses a footer that does not fit in its file', async () => {
+		const raw = await fixtureIndex();
+		const [entry] = raw.entries as { files: Record<string, unknown>[] }[];
+		const [file] = entry?.files ?? [];
+		if (file !== undefined) file.footer_bytes = Number(file.bytes) - 3;
+
+		expect(() => parsePublishIndex(raw)).toThrow(
+			'entries.0.files.0.footer_bytes must fit in the file after its leading magic bytes'
+		);
+	});
+
 	it('refuses a date that is not on the calendar', async () => {
 		const raw = await fixtureIndex();
 		raw.entries = [missingEntry('2026-02-30')];
