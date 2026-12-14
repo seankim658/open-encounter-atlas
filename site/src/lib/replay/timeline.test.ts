@@ -67,6 +67,15 @@ describe('initialWindow', () => {
 		expect(window.end - window.start).toBe(240_000);
 	});
 
+	it('starts a little before a moment earlier than the default window, to play forward into', () => {
+		const early = CPA - 300_000;
+
+		const window = initialWindow(early, 'focus', LONG_CLIP, CPA);
+
+		expect(window.start).toBe(early - 24_000);
+		expect(window.end - window.start).toBe(240_000);
+	});
+
 	it('never reaches past the clip', () => {
 		expect(initialWindow(CLIP.end, 'focus', CLIP, CPA).end).toBe(CLIP.end);
 		expect(initialWindow(CLIP.start, 'focus', CLIP, CLIP.start).start).toBe(CLIP.start);

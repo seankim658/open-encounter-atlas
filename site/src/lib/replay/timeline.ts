@@ -68,13 +68,15 @@ const FOLLOW_MARGIN_MS = FOCUS_HALF_WIDTH_MS / 5;
 
 /**
  * Return the stretch of CLIP the scrubber first spans at NOW. The whole clip,
- * or four minutes about CENTRE, moved to show NOW when it lies outside them.
+ * or four minutes about CENTRE. When NOW lies outside those four minutes, the
+ * window starts a little before NOW instead, so playing runs forward into it.
  */
 export function initialWindow(now: number, mode: RangeMode, clip: Span, centre: number): Span {
 	if (mode === 'clip' || clip.end - clip.start <= 2 * FOCUS_HALF_WIDTH_MS) {
 		return { ...clip };
 	}
-	return followWindow(within(clip, centre - FOCUS_HALF_WIDTH_MS), now, clip);
+	const about = within(clip, centre - FOCUS_HALF_WIDTH_MS);
+	return now >= about.start && now <= about.end ? about : within(clip, now - FOLLOW_MARGIN_MS);
 }
 
 /**
