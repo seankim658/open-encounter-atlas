@@ -14,11 +14,13 @@ import type {
 } from 'maplibre-gl';
 import type { EventView, Role } from '#lib/replay/event-view.js';
 import type { Bounds, LineSet, LngLat, MapTrack } from '#lib/replay/map-track.js';
+import type { TrackEdge } from '#lib/replay/track-edges.js';
 import type { MapPalette } from './map-style';
 
 export const TRACKS_SOURCE = 'replay-tracks';
 export const CLOSEST_APPROACH_SOURCE = 'replay-closest-approach';
 export const FRAME_SOURCE = 'replay-frame';
+export const EDGES_SOURCE = 'replay-track-edges';
 
 type Part = 'flown' | 'ahead';
 
@@ -79,6 +81,22 @@ export function closestApproachFeatures(line: readonly [LngLat, LngLat] | null):
 	]);
 }
 
+/** Return a point at each place where an aircraft's track data begins or ends inside its clip. */
+export function edgeFeatures(
+	view: Pick<EventView, 'aircraft'>,
+	edges: readonly TrackEdge[]
+): FeatureCollection {
+	const roles = new Map(view.aircraft.map((aircraft) => [aircraft.address, aircraft.role]));
+	return collection(
+		edges.map((edge) =>
+			feature(
+				{ type: 'Point', coordinates: [edge.lon, edge.lat] },
+				{ role: roles.get(edge.address) ?? 'nearby' }
+			)
+		)
+	);
+}
+
 /** Return the outline of BOUNDS, which the overview inset draws round the main map's view. */
 export function frameFeatures(bounds: Bounds | null): FeatureCollection {
 	if (bounds === null) return collection([]);
@@ -101,6 +119,17 @@ export function replayLayers(palette: MapPalette): LayerSpecification[] {
 		dotLayer('track-dots-ahead', 'ahead', { colour, radius: 1.5, opacity: AHEAD_OPACITY }),
 		lineLayer('tracks-flown', 'flown', { colour, width: 2.5, opacity: 1 }),
 		dotLayer('track-dots-flown', 'flown', { colour, radius: 2, opacity: 1 }),
+		{
+			id: 'track-edges',
+			type: 'circle',
+			source: EDGES_SOURCE,
+			paint: {
+				'circle-radius': 4.5,
+				'circle-color': palette.card,
+				'circle-stroke-color': colour,
+				'circle-stroke-width': 2
+			}
+		},
 		{
 			id: 'closest-approach-line',
 			type: 'line',

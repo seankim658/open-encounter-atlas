@@ -9,6 +9,7 @@
 	} from '#lib/replay/chart-scale.js';
 	import type { EventView } from '#lib/replay/event-view.js';
 	import type { ReplayState } from '#lib/replay/replay-state.svelte.js';
+	import type { TrackEdge } from '#lib/replay/track-edges.js';
 	import type { Track } from '#lib/replay/track.js';
 	import { ROLE_FILL, ROLE_STROKE } from './roles';
 
@@ -16,11 +17,13 @@
 		replay,
 		view,
 		tracks,
+		edges,
 		config
 	}: {
 		replay: ReplayState;
 		view: EventView;
 		tracks: ReadonlyMap<string, Track>;
+		edges: readonly TrackEdge[];
 		config: DetectionConfig;
 	} = $props();
 
@@ -64,6 +67,9 @@
 	);
 	// The advisory aircraft is drawn last, so its line stays on top.
 	const drawOrder = $derived([...lines].reverse());
+	const roles = $derived(
+		new Map(view.aircraft.map((aircraft) => [aircraft.address, aircraft.role]))
+	);
 </script>
 
 <section
@@ -148,6 +154,19 @@
 									: 1.25}
 							fill="none"
 						/>
+					{/each}
+					{#each edges as edge (`${edge.address}-${edge.side}`)}
+						{#if inWindow(edge.time)}
+							<circle
+								cx={x(edge.time)}
+								cy={y(edge.altitudeFt)}
+								r="4"
+								class="fill-card {ROLE_STROKE[roles.get(edge.address) ?? 'nearby']}"
+								stroke-width="2"
+							>
+								<title>Data {edge.side === 'start' ? 'starts' : 'stops'} here</title>
+							</circle>
+						{/if}
 					{/each}
 				</g>
 				<line

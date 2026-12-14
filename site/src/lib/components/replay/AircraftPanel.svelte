@@ -5,16 +5,19 @@
 	import { positionParts, utcClock, wholeNumber } from '#lib/format.js';
 	import { faaRegistryUrl, flagLabel, isEmptyRecord } from '#lib/replay/aircraft-record.js';
 	import { nameOf, type Aircraft, type EventView, type Role } from '#lib/replay/event-view.js';
+	import type { TrackEdge } from '#lib/replay/track-edges.js';
 	import { eventParams } from '#lib/routes/event-address.js';
 
 	let {
 		view,
 		config,
-		records
+		records,
+		edges
 	}: {
 		view: EventView;
 		config: DetectionConfig;
 		records: ReadonlyMap<string, AircraftRow>;
+		edges: readonly TrackEdge[];
 	} = $props();
 
 	const event = $derived(view.event);
@@ -43,6 +46,16 @@
 		return value === null ? '—' : `${wholeNumber(value)} ft/min`;
 	}
 </script>
+
+{#snippet coverage(aircraft: Aircraft)}
+	{#each edges.filter((edge) => edge.address === aircraft.address) as edge (edge.side)}
+		<p class="text-[13px] text-ink-soft">
+			No track {edge.side === 'start' ? 'before' : 'after'}
+			<span class="font-mono">{utcClock(edge.time, 1)}</span> UTC. The archive holds no position for
+			it {edge.side === 'start' ? 'earlier' : 'later'} in the clip.
+		</p>
+	{/each}
+{/snippet}
 
 {#snippet record(aircraft: Aircraft)}
 	{@const row = records.get(aircraft.address)}
@@ -99,6 +112,7 @@
 					<span class="font-normal text-muted-foreground">· {roleLabel[aircraft.role]}</span>
 				</div>
 				{@render record(aircraft)}
+				{@render coverage(aircraft)}
 				{#if aircraft.role === 'threat' && view.partner?.address === aircraft.address}
 					<a
 						href={resolve(
@@ -130,7 +144,7 @@
 				</p>
 				<ul class="mt-2 flex flex-col gap-2.5">
 					{#each nearby as aircraft (aircraft.address)}
-						<li class="text-foreground">{@render record(aircraft)}</li>
+						<li class="text-foreground">{@render record(aircraft)}{@render coverage(aircraft)}</li>
 					{/each}
 				</ul>
 			{/if}

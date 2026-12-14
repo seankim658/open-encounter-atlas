@@ -13,6 +13,8 @@
 	import {
 		CLOSEST_APPROACH_SOURCE,
 		closestApproachFeatures,
+		EDGES_SOURCE,
+		edgeFeatures,
 		emptySources,
 		replayLayers,
 		showFeatures,
@@ -30,6 +32,7 @@
 	import { MapTrack, type Bounds, type LngLat } from '#lib/replay/map-track.js';
 	import { closestApproachValues } from '#lib/replay/readouts.js';
 	import type { ReplayState } from '#lib/replay/replay-state.svelte.js';
+	import type { TrackEdge } from '#lib/replay/track-edges.js';
 	import type { Track } from '#lib/replay/track.js';
 	import InsetMap from './InsetMap.svelte';
 	import MapOverlay from './MapOverlay.svelte';
@@ -38,12 +41,14 @@
 		replay,
 		view,
 		tracks,
+		edges,
 		config,
 		dataBase
 	}: {
 		replay: ReplayState;
 		view: EventView;
 		tracks: ReadonlyMap<string, Track>;
+		edges: readonly TrackEdge[];
 		config: DetectionConfig;
 		dataBase: URL;
 	} = $props();
@@ -109,6 +114,7 @@
 	$effect(() => {
 		if (map === undefined) return;
 		showFeatures(map, CLOSEST_APPROACH_SOURCE, closestApproachFeatures(closest?.line ?? null));
+		showFeatures(map, EDGES_SOURCE, edgeFeatures(view, edges));
 	});
 
 	// Zooming while following keeps the pair at the centre rather than under the pointer.
@@ -137,7 +143,7 @@
 					...style,
 					sources: {
 						...style.sources,
-						...emptySources([TRACKS_SOURCE, CLOSEST_APPROACH_SOURCE])
+						...emptySources([TRACKS_SOURCE, CLOSEST_APPROACH_SOURCE, EDGES_SOURCE])
 					},
 					layers: [...style.layers, ...replayLayers(colours)]
 				},
@@ -225,7 +231,9 @@
 			<p
 				class="absolute top-3 left-3 m-0 hidden rounded-md bg-card/90 px-2 py-1 text-xs text-ink-soft sm:block"
 			>
-				Faint: still to fly · break: no data
+				Faint: still to fly · break: no data{edges.length > 0
+					? ' · ring: data starts or stops'
+					: ''}
 			</p>
 			{#if basemapMissing}
 				<p

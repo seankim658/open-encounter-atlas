@@ -15,6 +15,7 @@
 	import type { AircraftRow } from '#lib/data/published-columns.js';
 	import { ReplayState } from '#lib/replay/replay-state.svelte.js';
 	import { clipSpan, focusCentre, marksOf } from '#lib/replay/timeline.js';
+	import { trackEdges } from '#lib/replay/track-edges.js';
 	import { tracksByAddress, type Track } from '#lib/replay/track.js';
 	import type { PageProps } from './$types';
 
@@ -27,6 +28,14 @@
 	const histories = $derived(
 		replay.status === 'ok' ? historiesByAddress(replay.clips) : new Map<string, ClipHistory>()
 	);
+	// Where a track's data begins or ends inside the clip, more than the gap limit from its edges.
+	const edges = $derived.by(() => {
+		if (replay.status !== 'ok') return [];
+		const clip = clipSpan(replay.clips);
+		return clip === null
+			? []
+			: trackEdges(tracks, clip, replay.config.ra.cpa_max_gap_seconds * 1000);
+	});
 	const records = $derived(
 		replay.status === 'ok' ? recordsByAddress(replay.aircraft) : new Map<string, AircraftRow>()
 	);
@@ -64,11 +73,18 @@
 						replay={playback}
 						view={replay.view}
 						{tracks}
+						{edges}
 						config={replay.config}
 						dataBase={data.base}
 					/>
 					<ReplayControls replay={playback} view={replay.view} {tracks} config={replay.config} />
-					<AltitudeChart replay={playback} view={replay.view} {tracks} config={replay.config} />
+					<AltitudeChart
+						replay={playback}
+						view={replay.view}
+						{tracks}
+						{edges}
+						config={replay.config}
+					/>
 					<AircraftNow replay={playback} view={replay.view} {histories} />
 				{:else}
 					<p class="rounded-lg border border-border bg-card p-5 text-[15px] text-ink-soft">
@@ -86,7 +102,7 @@
 							}
 						: undefined}
 				/>
-				<AircraftPanel view={replay.view} config={replay.config} {records} />
+				<AircraftPanel view={replay.view} config={replay.config} {records} {edges} />
 			</aside>
 		</div>
 		<SourceSection
