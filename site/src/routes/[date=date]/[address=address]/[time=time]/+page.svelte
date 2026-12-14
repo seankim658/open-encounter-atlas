@@ -1,5 +1,6 @@
 <script lang="ts">
 	import AdvisoryTable from '#lib/components/replay/AdvisoryTable.svelte';
+	import AircraftNow from '#lib/components/replay/AircraftNow.svelte';
 	import AircraftPanel from '#lib/components/replay/AircraftPanel.svelte';
 	import AltitudeChart from '#lib/components/replay/AltitudeChart.svelte';
 	import ClosestApproachCard from '#lib/components/replay/ClosestApproachCard.svelte';
@@ -8,6 +9,7 @@
 	import ReplayMap from '#lib/components/replay/ReplayMap.svelte';
 	import SourceSection from '#lib/components/replay/SourceSection.svelte';
 	import { longDate } from '#lib/format.js';
+	import { historiesByAddress, type ClipHistory } from '#lib/replay/aircraft-moment.js';
 	import { recordsByAddress } from '#lib/replay/aircraft-record.js';
 	import { headline } from '#lib/replay/event-view.js';
 	import type { AircraftRow } from '#lib/data/published-columns.js';
@@ -21,6 +23,9 @@
 	const replay = $derived(data.replay);
 	const tracks = $derived(
 		replay.status === 'ok' ? tracksByAddress(replay.clips) : new Map<string, Track>()
+	);
+	const histories = $derived(
+		replay.status === 'ok' ? historiesByAddress(replay.clips) : new Map<string, ClipHistory>()
 	);
 	const records = $derived(
 		replay.status === 'ok' ? recordsByAddress(replay.aircraft) : new Map<string, AircraftRow>()
@@ -64,6 +69,7 @@
 					/>
 					<ReplayControls replay={playback} view={replay.view} {tracks} config={replay.config} />
 					<AltitudeChart replay={playback} view={replay.view} {tracks} config={replay.config} />
+					<AircraftNow replay={playback} view={replay.view} {histories} />
 				{:else}
 					<p class="rounded-lg border border-border bg-card p-5 text-[15px] text-ink-soft">
 						No track points were clipped for this event, so it cannot be replayed.
