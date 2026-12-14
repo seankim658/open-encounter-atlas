@@ -1,4 +1,5 @@
-"""Extract one date: keep its advisory files and the track points clipped around its events.
+"""Extract one date: keep its advisory files, the track points clipped around its events,
+and the record of each aircraft those points belong to.
 
 The release is read in one pass when its advisory files come before its
 traces. When any trace comes first, the events are not yet known as it
@@ -22,13 +23,15 @@ from pathlib import Path, PurePosixPath
 
 from atlas_advisory.events import group_events
 from atlas_advisory.messages import parse_advisory_file
+from atlas_extract.aircraft_file import write_aircraft_file
 from atlas_extract.clip_file import write_clip_file
 from atlas_extract.clips import ClipPlan, ClipPoint, clip_track
 from atlas_extract.release import PartSource, ReleaseFile, open_release
-from atlas_extract.traces import parse_trace_file
+from atlas_extract.traces import AircraftRecord, parse_trace_file
 from atlas_parquet.writer import connect
 from atlas_records.completions import save_completion_record
 from atlas_records.manifests import load_manifest
+from atlas_schemas.aircraft import aircraft_key
 from atlas_schemas.clips import clips_key
 from atlas_schemas.completion import CompletionRecord, ReleaseIdentity, release_identity
 from atlas_schemas.config import AdvisoryConfig
@@ -85,12 +88,29 @@ class ExtractSummary:
 
 
 @dataclass
+class Clipped:
+    """The points clipped from a release's traces, and the record of each aircraft clipped."""
+
+    points: list[ClipPoint] = field(default_factory=list)
+    aircraft: dict[str, AircraftRecord] = field(default_factory=dict)
+
+    def add(self, record: AircraftRecord, points: list[ClipPoint]) -> None:
+        """Keep POINTS, the clip points of RECORD's aircraft, failing when it was clipped before."""
+        if record.address in self.aircraft:
+            raise ExtractError(
+                f"{record.address} has clip points in two trace files, so it would have two records"
+            )
+        self.aircraft[record.address] = record
+        self.points += points
+
+
+@dataclass
 class DateRead:
     """What one date's reading of its release has gathered so far."""
 
     advisory_files: dict[str, bytes] = field(default_factory=dict)
     plan: ClipPlan | None = None
-    points: list[ClipPoint] = field(default_factory=list)
+    clipped: Clipped = field(default_factory=Clipped)
     trace_before_events: bool = False
 
 
@@ -109,10 +129,10 @@ class DateExtractor:
         read, plan = self._read_release(date, release, summary)
         if read.trace_before_events:
             summary.passes = 2
-            read.points = self._clip_again(release, plan, summary)
+            read.clipped = self._clip_again(release, plan, summary)
         self._store_outputs(date, release, read, scratch)
-        summary.points = len(read.points)
-        served = {key for point in read.points for key in point.event_keys}
+        summary.points = len(read.clipped.points)
+        served = {key for point in read.clipped.points for key in point.event_keys}
         summary.events_without_points = summary.events - len(served)
         self._store_record(date, release, completed_at)
         summary.seconds = time.monotonic() - started
@@ -139,7 +159,7 @@ class DateExtractor:
                     if read.plan is None:
                         read.trace_before_events = True
                     elif not read.trace_before_events:
-                        read.points += self._clip(file, read.plan, summary)
+                        self._clip(file, read.plan, read.clipped, summary)
         if read.plan is None:
             raise ExtractError(f"{release.release_tag} holds no {ADVISORY_FILE}")
         return read, read.plan
@@ -164,26 +184,29 @@ class DateExtractor:
 
     def _clip_again(
         self, release: ReleaseIdentity, plan: ClipPlan, summary: ExtractSummary
-    ) -> list[ClipPoint]:
+    ) -> Clipped:
         logger.info(
             "%s has traces before its advisory files, so it is read again", release.release_tag
         )
         summary.tracks = summary.clipped_tracks = summary.largest_trace_bytes = 0
-        points: list[ClipPoint] = []
+        clipped = Clipped()
         with open_release(release, self._source) as files:
             for file in files_in(files, TRACE_FOLDER):
-                points += self._clip(file, plan, summary)
-        return points
+                self._clip(file, plan, clipped, summary)
+        return clipped
 
-    def _clip(self, file: ReleaseFile, plan: ClipPlan, summary: ExtractSummary) -> list[ClipPoint]:
+    def _clip(
+        self, file: ReleaseFile, plan: ClipPlan, clipped: Clipped, summary: ExtractSummary
+    ) -> None:
+        """Add FILE's clip points and its aircraft's record to CLIPPED, when it has any points."""
         raw = file.contents.read()
         track = parse_trace_file(raw, file.name)
         points = clip_track(track, plan.windows_for(track))
         summary.tracks += 1
+        summary.largest_trace_bytes = max(summary.largest_trace_bytes, len(raw))
         if points:
             summary.clipped_tracks += 1
-        summary.largest_trace_bytes = max(summary.largest_trace_bytes, len(raw))
-        return points
+            clipped.add(track.record(), points)
 
     def _store_outputs(
         self, date: dt.date, release: ReleaseIdentity, read: DateRead, scratch: Path
@@ -195,9 +218,14 @@ class DateExtractor:
             self._context.config_sha256, self._context.pipeline_version,
         )  # fmt: skip
         clip_path = scratch / "clips.parquet"
+        aircraft_path = scratch / "aircraft.parquet"
         with connect(self._context.memory_limit_mb, scratch / "spill") as connection:
-            write_clip_file(connection, read.points, provenance, clip_path)
+            write_clip_file(connection, read.clipped.points, provenance, clip_path)
+            write_aircraft_file(
+                connection, read.clipped.aircraft.values(), provenance, aircraft_path
+            )
         self._store.put(clips_key(date), clip_path.read_bytes())
+        self._store.put(aircraft_key(date), aircraft_path.read_bytes())
 
     def _store_record(
         self, date: dt.date, release: ReleaseIdentity, completed_at: dt.datetime

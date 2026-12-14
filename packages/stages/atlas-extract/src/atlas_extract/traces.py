@@ -13,9 +13,14 @@ rows have none, and what one holds depends on the aircraft's equipment, so
 each value kept from it is null where the row does not report it. A value is
 never taken from an earlier row, since the aircraft did not report it again.
 
+The document's other top-level fields are the aircraft's record from
+adsb.lol's aircraft database: registration, ICAO type code, maker and
+model, owner or operator, year built and a bit field of database flags.
+Each is absent when the database has no value for it.
+
 Every row's time is checked when the file is read. The other fields of a
-row are checked only when a clip uses it, since most of a day's rows lie
-outside every clip.
+row, and the aircraft's record, are checked only when a clip uses them,
+since most of a day's rows and aircraft lie outside every clip.
 """
 
 from __future__ import annotations
@@ -25,6 +30,7 @@ import json
 import re
 import zlib
 from bisect import bisect_left, bisect_right
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TypeGuard
 
@@ -38,6 +44,10 @@ SQUAWK = re.compile(r"[0-7]{4}")
 EMITTER_CATEGORY = re.compile(r"[A-D][0-7]")
 """An ADS-B emitter category, a set letter and a number within the set."""
 HIGHEST_NAC_P = 11
+YEAR = re.compile(r"[0-9]{4}")
+DATABASE_FLAGS = (("military", 1), ("interesting", 2), ("pia", 4), ("ladd", 8))
+"""Each database flag's name and bit."""
+KNOWN_FLAG_BITS = sum(bit for _, bit in DATABASE_FLAGS)
 
 Row = list[object]
 
@@ -71,6 +81,23 @@ NOT_REPORTED = ReportedState()
 
 
 @dataclass(frozen=True, slots=True)
+class AircraftRecord:
+    """What adsb.lol's aircraft database says of one aircraft, each None where it says nothing.
+
+    DATABASE_FLAGS names each flag set, in the order of DATABASE_FLAGS, and
+    is empty when the database sets none.
+    """
+
+    address: str
+    registration: str | None
+    aircraft_type: str | None
+    type_description: str | None
+    owner_operator: str | None
+    year_built: int | None
+    database_flags: tuple[str, ...] | None
+
+
+@dataclass(frozen=True, slots=True)
 class TrackPoint:
     """One reported position, with the values readsb gives for it.
 
@@ -94,11 +121,17 @@ class TrackPoint:
 
 
 class Track:
-    """One aircraft's rows for the day, in time order, read into points on demand."""
+    """One aircraft's rows for the day, in time order, read into points on demand.
 
-    def __init__(self, address: str, times: list[float], rows: list[Row], source: str) -> None:
-        self.address = address
+    HEADER is the trace document without its rows, holding the aircraft's record.
+    """
+
+    def __init__(
+        self, header: Mapping[str, object], times: list[float], rows: list[Row], source: str
+    ) -> None:
+        self.address = str(header["icao"]).lower()
         self.times = times
+        self._header = header
         self._rows = rows
         self._source = source
 
@@ -120,6 +153,10 @@ class Track:
             self.address, self.times[index], self._rows[index], f"{self._source} row {index + 1}"
         )
 
+    def record(self) -> AircraftRecord:
+        """Read the aircraft's record from the trace document."""
+        return to_record(self.address, self._header, self._source)
+
 
 def parse_trace_file(raw: bytes, source: str) -> Track:
     """Read a gzipped trace file, naming SOURCE in any error."""
@@ -138,7 +175,8 @@ def parse_trace_file(raw: bytes, source: str) -> Track:
         raise TraceFormatError(f"{source}: timestamp must be a number, got {start!r}")
     if not isinstance(rows, list):
         raise TraceFormatError(f"{source}: trace must be a list of rows")
-    return Track(address.lower(), row_times(float(start), rows, source), rows, source)
+    header = {name: value for name, value in document.items() if name != "trace"}
+    return Track(header, row_times(float(start), rows, source), rows, source)
 
 
 def row_times(start: float, rows: list[Row], source: str) -> list[float]:
@@ -182,6 +220,40 @@ def to_point(address: str, time: float, row: Row, source: str) -> TrackPoint:
         source=optional_str(row, 9, source, "position source"),
         reported=reported_state(row[DETAIL_INDEX], source),
     )
+
+
+def to_record(address: str, header: Mapping[str, object], source: str) -> AircraftRecord:
+    return AircraftRecord(
+        address=address,
+        registration=text_or_none(header.get("r"), source, "registration"),
+        aircraft_type=text_or_none(header.get("t"), source, "aircraft type"),
+        type_description=text_or_none(header.get("desc"), source, "type description"),
+        owner_operator=text_or_none(header.get("ownOp"), source, "owner or operator"),
+        year_built=year_or_none(header.get("year"), source),
+        database_flags=flags_or_none(header.get("dbFlags"), source),
+    )
+
+
+def year_or_none(value: object, source: str) -> int | None:
+    """Read a year built, which the database gives as four digits of text."""
+    if value is None:
+        return None
+    if isinstance(value, str) and YEAR.fullmatch(value):
+        return int(value)
+    raise TraceFormatError(f"{source}: year must be four digits of text or null, got {value!r}")
+
+
+def flags_or_none(value: object, source: str) -> tuple[str, ...] | None:
+    """Name each flag VALUE sets, failing on a bit with no known name."""
+    flags = whole_or_none(value, source, "dbFlags")
+    if flags is None:
+        return None
+    if flags < 0 or flags & ~KNOWN_FLAG_BITS:
+        raise TraceFormatError(
+            f"{source}: dbFlags must set only the bits of "
+            f"{', '.join(f'{name} ({bit})' for name, bit in DATABASE_FLAGS)}, got {value!r}"
+        )
+    return tuple(name for name, bit in DATABASE_FLAGS if flags & bit)
 
 
 def reported_state(detail: object, source: str) -> ReportedState:

@@ -18,8 +18,15 @@ from extract_release_kit import (
     release_tar,
 )
 
-from atlas_extract.extractor import DateExtractor, ExtractContext, ExtractError, ExtractSummary
+from atlas_extract.extractor import (
+    Clipped,
+    DateExtractor,
+    ExtractContext,
+    ExtractError,
+    ExtractSummary,
+)
 from atlas_extract.release import ReleaseMismatchError
+from atlas_extract.traces import AircraftRecord
 from atlas_records.completions import dates_to_build, load_completion_record
 from atlas_records.manifests import save_manifest
 from atlas_schemas.config import AdvisoryConfig
@@ -47,6 +54,16 @@ def clip_rows(store: LocalStore, tmp_path: Path) -> list[tuple[str, list[str]]]:
     return duckdb.read_parquet(str(path)).project("address, event_keys").fetchall()
 
 
+def aircraft_rows(store: LocalStore, tmp_path: Path) -> list[tuple[object, ...]]:
+    path = tmp_path / "aircraft.parquet"
+    path.write_bytes(store.get("aircraft/2026-11-29.parquet"))
+    return (
+        duckdb.read_parquet(str(path))
+        .project("address, registration, aircraft_type, owner_operator, year_built, database_flags")
+        .fetchall()
+    )
+
+
 def test_date_stores_its_advisory_files_clips_and_record(
     store: LocalStore, release: FakeRelease, tmp_path: Path
 ) -> None:
@@ -67,6 +84,24 @@ def test_date_stores_its_advisory_files_clips_and_record(
     assert summary.events_without_points == 1
     assert summary.passes == 1
     assert summary.points == len(rows)
+
+
+def test_date_stores_the_record_of_each_clipped_aircraft(
+    store: LocalStore, release: FakeRelease, tmp_path: Path
+) -> None:
+    extract(store, release, tmp_path)
+    assert aircraft_rows(store, tmp_path) == [
+        ("a71aa5", "N557NN", "CRJ9", "AMERICAN AIRLINES INC", 2014, []),
+        ("a8c6e8", "N665BC", "E145", "AMERICAN AIRLINES INC", 2004, []),
+    ]
+
+
+def test_clipped_aircraft_with_two_records_fails() -> None:
+    record = AircraftRecord("a71aa5", "N557NN", "CRJ9", None, None, None, None)
+    clipped = Clipped()
+    clipped.add(record, [])
+    with pytest.raises(ExtractError, match="a71aa5 has clip points in two trace files"):
+        clipped.add(record, [])
 
 
 def test_clips_keep_the_state_each_point_reports(
@@ -108,6 +143,7 @@ def test_release_with_traces_first_is_read_twice_for_the_same_clips(
     assert summary.passes == 2
     assert reordered.opened == list(reordered.parts) * 2
     assert clip_rows(store, tmp_path) == expected
+    assert [row[0] for row in aircraft_rows(store, tmp_path)] == ["a71aa5", "a8c6e8"]
 
 
 def test_part_that_differs_fails_the_date_storing_nothing(
@@ -119,6 +155,7 @@ def test_part_that_differs_fails_the_date_storing_nothing(
         extract(store, release, tmp_path)
     assert store.list_keys("raw/") == []
     assert store.list_keys("clips/") == []
+    assert store.list_keys("aircraft/") == []
     assert store.list_keys("runs/") == []
 
 

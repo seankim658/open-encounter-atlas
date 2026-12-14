@@ -9,6 +9,7 @@ import pytest
 
 from atlas_extract.traces import (
     NOT_REPORTED,
+    AircraftRecord,
     ReportedState,
     TraceFormatError,
     Track,
@@ -98,6 +99,68 @@ def test_real_trace_row_with_detail_keeps_its_reported_state() -> None:
         autopilot_modes=None,
         nac_p=10,
     )
+
+
+def test_real_trace_keeps_its_aircraft_record() -> None:
+    track = parse_trace_file((FIXTURES / "trace_full_a71aa5.json").read_bytes(), SOURCE)
+    assert track.record() == AircraftRecord(
+        address="a71aa5",
+        registration="N557NN",
+        aircraft_type="CRJ9",
+        type_description="BOMBARDIER Regional Jet CRJ-900",
+        owner_operator="AMERICAN AIRLINES INC",
+        year_built=2014,
+        database_flags=(),
+    )
+
+
+def test_record_leaves_out_what_the_database_does_not_give() -> None:
+    record = read(trace(row(1), t=None)).record()
+    assert record == AircraftRecord("a71aa5", None, None, None, None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("flags", "names"),
+    [
+        (1, ("military",)),
+        (2, ("interesting",)),
+        (12, ("pia", "ladd")),
+        (15, ("military", "interesting", "pia", "ladd")),
+    ],
+)
+def test_database_flags_are_named(flags: int, names: tuple[str, ...]) -> None:
+    assert read(trace(row(1), dbFlags=flags)).record().database_flags == names
+
+
+@pytest.mark.parametrize(
+    ("document", "expected"),
+    [
+        ({"r": 557}, "registration must be text or null, got 557"),
+        ({"t": ["CRJ9"]}, "aircraft type must be text or null, got ['CRJ9']"),
+        ({"desc": 1}, "type description must be text or null, got 1"),
+        ({"ownOp": False}, "owner or operator must be text or null, got False"),
+        ({"year": 2014}, "year must be four digits of text or null, got 2014"),
+        ({"year": "14"}, "year must be four digits of text or null, got '14'"),
+        ({"year": "2014a"}, "year must be four digits of text or null, got '2014a'"),
+        ({"dbFlags": "0"}, "dbFlags must be a whole number or null, got '0'"),
+        ({"dbFlags": 16}, "dbFlags must set only the bits of military (1), interesting (2), "
+            "pia (4), ladd (8), got 16"),
+        ({"dbFlags": -1}, "dbFlags must set only the bits of military (1), interesting (2), "
+            "pia (4), ladd (8), got -1"),
+    ],
+)  # fmt: skip
+def test_bad_record_value_is_refused_naming_the_file(
+    document: dict[str, Any], expected: str
+) -> None:
+    track = read(trace(row(1), **document))
+    with pytest.raises(TraceFormatError) as raised:
+        track.record()
+    assert str(raised.value) == f"{SOURCE}: {expected}"
+
+
+def test_record_is_not_checked_until_it_is_read() -> None:
+    track = read(trace(row(1), year="unknown"))
+    assert track.point(0).time == START + 1
 
 
 def test_airborne_row_keeps_its_values() -> None:
