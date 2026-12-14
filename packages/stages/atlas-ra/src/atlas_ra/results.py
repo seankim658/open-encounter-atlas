@@ -71,6 +71,7 @@ def approach_columns(approach: ClosestApproach | None) -> dict[str, object]:
         "cpa_slant_ft": round(approach.slant_ft),
         "cpa_method": INTERPOLATED,
         "cpa_max_gap_s": math.ceil(approach.max_gap_s),
+        "cpa_at_data_edge": approach.at_data_edge,
     }
 
 

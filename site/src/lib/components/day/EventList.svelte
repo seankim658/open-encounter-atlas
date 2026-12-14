@@ -111,6 +111,9 @@
 {#snippet closest(summary: EventSummary)}
 	{#if summary.closest.kind === 'measured'}
 		<span class="font-mono text-[13px] whitespace-nowrap">{summary.closest.text}</span>
+		{#if summary.closest.atDataEdge}
+			<div class="text-xs text-ink-soft">at the edge of the data, may have been closer</div>
+		{/if}
 	{:else}
 		<span class="text-muted-foreground" aria-hidden="true">—</span>
 		<span class="text-xs text-ink-soft">{summary.closest.reason}</span>

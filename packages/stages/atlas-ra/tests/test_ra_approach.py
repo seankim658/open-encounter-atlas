@@ -57,6 +57,32 @@ def test_head_on_tracks_are_closest_where_they_cross() -> None:
     assert approach.max_gap_s == 0
 
 
+def test_closest_point_inside_the_shared_time_is_not_at_the_data_edge() -> None:
+    approach = FINDER.closest(line(-81.0, -80.9, 6000), "a8c6e8", line(-80.9, -81.0, 6500))
+    assert approach is not None
+    assert approach.at_data_edge is False
+
+
+def test_closest_point_where_a_track_begins_is_at_the_data_edge() -> None:
+    late = ClipTrack(
+        [TrackSample(MIDNIGHT + t, LAT, -80.95 + (t - 50) / 500, 6500) for t in range(50, 101, 10)]
+    )
+    approach = FINDER.closest(line(-81.0, -80.9, 6000), "a8c6e8", late)
+    assert approach is not None
+    assert approach.time == MIDNIGHT + 50
+    assert approach.at_data_edge is True
+
+
+def test_closest_point_where_a_track_ends_is_at_the_data_edge() -> None:
+    early = ClipTrack(
+        [TrackSample(MIDNIGHT + t, LAT, -80.9 - t / 1000, 6500) for t in range(0, 41, 10)]
+    )
+    approach = FINDER.closest(line(-81.0, -80.9, 6000), "a8c6e8", early)
+    assert approach is not None
+    assert approach.time == MIDNIGHT + 40
+    assert approach.at_data_edge is True
+
+
 def test_slant_combines_horizontal_and_vertical_distance() -> None:
     approach = FINDER.closest(line(-81.0, -81.0, 6000), "a8c6e8", line(-80.99, -80.99, 6300))
     assert approach is not None

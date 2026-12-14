@@ -27,7 +27,11 @@ describe('eventSummary', () => {
 		expect(summary.threats).toEqual([
 			{ address: 'a8c6e8', callsign: 'PDT5829', alsoAdvised: true }
 		]);
-		expect(summary.closest).toEqual({ kind: 'measured', text: '0.52 nm · 213 ft' });
+		expect(summary.closest).toEqual({
+			kind: 'measured',
+			text: '0.52 nm · 213 ft',
+			atDataEdge: false
+		});
 		expect(summary.position).toBe('35.519° N, 80.994° W');
 		expect(summary.altitude).toBe('6,600 ft');
 		expect(summary.replay).toEqual({ date: '2026-11-29', address: 'a71aa5', time: '01:58:34.2' });
@@ -41,6 +45,12 @@ describe('eventSummary', () => {
 			kind: 'not-computed',
 			reason: 'not computed, no threat reported'
 		});
+	});
+
+	it('marks a closest approach at the edge of the data', () => {
+		const summary = eventSummary({ ...JIA, cpa_at_data_edge: true }, events);
+
+		expect(summary.closest).toMatchObject({ kind: 'measured', atDataEdge: true });
 	});
 
 	it('names a threat that has no event of its own by its address alone', () => {

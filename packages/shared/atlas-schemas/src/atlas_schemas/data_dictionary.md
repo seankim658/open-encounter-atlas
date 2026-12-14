@@ -116,6 +116,8 @@ For each threat the event names, both aircraft's clipped tracks are interpolated
 
 The closest approach is left empty when, at that step, the track points either side of it in either aircraft's track are more than `[ra] cpa_max_gap_seconds` apart, since a straight line across a gap can put an aircraft where it never was. Points without a barometric altitude are not used, so they lengthen the gap around them. When the event names several threats, the closest approach is the one with the smallest slant distance among those not left empty.
 
+A closest approach can fall at the first or last step where both aircraft have a position, as when one aircraft was not received before or after it, or when the clip ends while they are still closing. The aircraft may then have come closer where the data does not reach, so `cpa_at_data_edge` marks it, and its slant distance is only an upper bound.
+
 ### Vertical rates
 
 Each event records its aircraft's barometric vertical rate at its first message and again `[ra] rate_offset_seconds` later. Each rate is taken from the clip point nearest that moment that has a barometric rate, and is left empty when no such point lies within `[ra] rate_tolerance_seconds`. The rates describe motion only. They do not show whether a crew followed an advisory.
@@ -145,6 +147,7 @@ Each event records its aircraft's barometric vertical rate at its first message 
 | `cpa_slant_ft`            | int32          | The slant distance at the closest approach, rounded to the nearest foot                                                                                                        |
 | `cpa_method`              | string         | `interpolated` when there is a closest approach, empty when there is none                                                                                                      |
 | `cpa_max_gap_s`           | int32          | The longest time between the track points either side of the closest approach in either track, rounded up to a whole second, so a gap never reads as inside a limit it is over |
+| `cpa_at_data_edge`        | boolean        | Whether the closest approach is at the first or last step where both aircraft have a position, so the aircraft may have come closer outside the data. Empty when there is no closest approach |
 | `vertical_rate_start_fpm` | int32          | The aircraft's barometric vertical rate at the first message, empty when no point was close enough                                                                             |
 | `vertical_rate_later_fpm` | int32          | The aircraft's barometric vertical rate `[ra] rate_offset_seconds` after the first message, empty when no point was close enough                                               |
 | `source_repository`       | string         | See provenance                                                                                                                                                                 |

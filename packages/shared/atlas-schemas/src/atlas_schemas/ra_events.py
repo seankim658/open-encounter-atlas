@@ -33,6 +33,7 @@ RA_EVENT_COLUMNS: tuple[tuple[str, str], ...] = (
     ("cpa_slant_ft", "INTEGER"),
     ("cpa_method", "VARCHAR"),
     ("cpa_max_gap_s", "INTEGER"),
+    ("cpa_at_data_edge", "BOOLEAN"),
     ("vertical_rate_start_fpm", "INTEGER"),
     ("vertical_rate_later_fpm", "INTEGER"),
     ("source_repository", "VARCHAR"),

@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FIXTURE_BASE, fixtureFetcher, readFixture } from '#lib/testing/fixtures.js';
+import {
+	FIXTURE_BASE,
+	fixtureFetcher,
+	okEntryOf,
+	readFixture,
+	readFixtureIndex
+} from '#lib/testing/fixtures.js';
 import { FileChangedError, PublishedDataError } from './errors';
 import { fetchJson, fetchVerified, sha256Hex } from './fetch-file';
+import { fileOfKind, parsePublishIndex } from './publish-index';
 
 const EVENTS_PATH = 'ra/events/2026-11-29.parquet';
-const EVENTS = {
-	bytes: 5481,
-	sha256: '510ce888a797ffa4e32fd9062aaa8984ffdb96970a98e870498e2450b6c76e94'
-};
+const EVENTS = fileOfKind(okEntryOf(parsePublishIndex(await readFixtureIndex())), 'events');
 
 function eventsUrl(): URL {
 	return new URL(EVENTS_PATH, FIXTURE_BASE);
@@ -29,7 +33,7 @@ describe('fetchVerified', () => {
 		const fetcher = fixtureFetcher({ [EVENTS_PATH]: shorter });
 
 		await expect(fetchVerified(fetcher, eventsUrl(), EVENTS)).rejects.toThrow(
-			/must be 5481 bytes, as the index lists it, but is 5480/
+			`must be ${String(EVENTS.bytes)} bytes, as the index lists it, but is ${String(EVENTS.bytes - 1)}`
 		);
 	});
 

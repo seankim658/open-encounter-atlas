@@ -29,9 +29,9 @@
           "kind": "events",
           "path": "ra/events/2026-11-28.parquet",
           "rows": 0,
-          "bytes": 810,
-          "sha256": "de149ad30864ee1e71f5ffa5fd0a865625a21984c442073c96363bac19168444",
-          "footer_bytes": 806
+          "bytes": 836,
+          "sha256": "48acc08df34235a7fe4ea8e1ca11d6562722cd08b837fc5ecc8c1441bbc352fd",
+          "footer_bytes": 832
         },
         {
           "kind": "messages",
@@ -72,9 +72,9 @@
           "kind": "events",
           "path": "ra/events/2026-11-29.parquet",
           "rows": 3,
-          "bytes": 5481,
-          "sha256": "510ce888a797ffa4e32fd9062aaa8984ffdb96970a98e870498e2450b6c76e94",
-          "footer_bytes": 3808
+          "bytes": 5613,
+          "sha256": "03f11f0f9a492735e148f26e299bfe553de87ae9fc889e921d86b8a7d07d9d62",
+          "footer_bytes": 3901
         },
         {
           "kind": "messages",

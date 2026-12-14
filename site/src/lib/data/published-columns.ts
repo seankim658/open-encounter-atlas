@@ -40,6 +40,7 @@ export const EVENT_COLUMNS = {
 	cpa_slant_ft: nullable('int32'),
 	cpa_method: nullable('string'),
 	cpa_max_gap_s: nullable('int32'),
+	cpa_at_data_edge: nullable('boolean'),
 	vertical_rate_start_fpm: nullable('int32'),
 	vertical_rate_later_fpm: nullable('int32'),
 	...PROVENANCE

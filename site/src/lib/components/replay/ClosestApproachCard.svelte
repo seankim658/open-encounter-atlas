@@ -42,6 +42,13 @@
 				</div>
 			{/each}
 		</dl>
+		{#if event.cpa_at_data_edge === true}
+			<p class="border-t border-rule pt-3 text-[13px] leading-snug text-ink-soft">
+				<span class="font-semibold text-foreground">At the edge of the data.</span> It falls where one
+				aircraft’s track, or the clip itself, starts or ends, so they may have come closer outside it.
+				The slant distance is the most it can have been.
+			</p>
+		{/if}
 	{:else}
 		<p class="text-[15px] leading-snug text-ink-soft">
 			{#if hasThreat}
