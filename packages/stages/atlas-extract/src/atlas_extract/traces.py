@@ -43,7 +43,9 @@ SQUAWK = re.compile(r"[0-7]{4}")
 """A Mode A code, four octal digits."""
 EMITTER_CATEGORY = re.compile(r"[A-D][0-7]")
 """An ADS-B emitter category, a set letter and a number within the set."""
-HIGHEST_NAC_P = 11
+HIGHEST_NAC_P = 15
+"""NACp is a four-bit field. ADS-B defines codes 0 to 11 and reserves 12 to 15, which some
+aircraft send anyway, so every value the field can hold is kept as reported."""
 YEAR = re.compile(r"[0-9]{4}")
 DATABASE_FLAGS = (("military", 1), ("interesting", 2), ("pia", 4), ("ladd", 8))
 """Each database flag's name and bit."""

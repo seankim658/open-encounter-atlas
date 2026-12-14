@@ -307,12 +307,18 @@ def test_bad_value_is_refused_naming_the_row(change: dict[str, Any], expected: s
             {"nav_modes": ["lnav", 1]},
             "autopilot modes must be a list of text or null, got ['lnav', 1]",
         ),
-        ({"nac_p": 12}, "NACp must be a whole number from 0 to 11 or null, got 12"),
+        ({"nac_p": 16}, "NACp must be a whole number from 0 to 15 or null, got 16"),
+        ({"nac_p": -1}, "NACp must be a whole number from 0 to 15 or null, got -1"),
         ({"nac_p": "9"}, "NACp must be a whole number or null, got '9'"),
     ],
 )
 def test_bad_detail_value_is_refused_naming_the_row(detail: object, expected: str) -> None:
     assert refused(trace(row(1, detail=detail))) == f"{SOURCE} row 1: {expected}"
+
+
+@pytest.mark.parametrize("nac_p", [0, 11, 12, 13, 15])
+def test_every_nac_p_the_field_can_hold_is_kept_as_reported(nac_p: int) -> None:
+    assert read(trace(row(1, detail={"nac_p": nac_p}))).point(0).reported.nac_p == nac_p
 
 
 def test_detail_values_extraction_does_not_keep_are_not_read() -> None:
