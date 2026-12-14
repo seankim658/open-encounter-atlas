@@ -7,7 +7,13 @@ import { localData, localDataSettings } from './src/lib/dev/local-data.ts';
 
 export default defineConfig(({ mode }) => ({
 	plugins: [
-		localData(localDataSettings(loadEnv(mode, import.meta.dirname, 'ATLAS_'), import.meta.dirname)),
+		// Tests serve the fixtures from addresses of their own, so they never serve a local copy of
+		// staging, which would clash with a dev server serving it on the same port.
+		localData(
+			mode === 'test'
+				? undefined
+				: localDataSettings(loadEnv(mode, import.meta.dirname, 'ATLAS_'), import.meta.dirname)
+		),
 		tailwindcss(),
 		sveltekit({
 			compilerOptions: {
