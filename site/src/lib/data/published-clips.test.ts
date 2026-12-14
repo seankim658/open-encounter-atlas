@@ -19,7 +19,8 @@ import { parsePublishIndex, type OkEntry } from './publish-index';
 const CLIPS_PATH = 'ra/clips/2026-11-29.parquet';
 const ROW_GROUP_FIXTURES = path.resolve(PUBLISHED_FIXTURES, '../row-groups');
 const CHARLOTTE = '2026-11-29:a71aa5:01:58:34.2';
-const SMALL_FOOTER_FETCH = 8 * 1024;
+// Larger than the row-group fixture's footer, and smaller than the file.
+const SMALL_FOOTER_FETCH = 12 * 1024;
 
 let root: string;
 let server: RangeServer;

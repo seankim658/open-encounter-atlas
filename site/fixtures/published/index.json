@@ -33,8 +33,8 @@
           "kind": "clips",
           "path": "ra/clips/2026-11-29.parquet",
           "rows": 1091,
-          "bytes": 14390,
-          "sha256": "bbd6e96587608c236a2e75933426945b4ffd01e3beef852c9239944f6c1ce659"
+          "bytes": 18834,
+          "sha256": "684b1c39f7e150782074091d67d58ef5db6f230b3f4e2455edb077dae78ea090"
         }
       ]
     }

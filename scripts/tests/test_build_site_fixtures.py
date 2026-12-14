@@ -66,3 +66,17 @@ def test_published_clip_points_are_airborne(tmp_path: Path) -> None:
     path = tmp_path / "published" / "ra" / "clips" / "2026-11-29.parquet"
     flags = duckdb.execute("SELECT DISTINCT on_ground FROM read_parquet(?)", [str(path)]).fetchall()
     assert flags == [(False,)]
+
+
+def test_published_clip_points_keep_the_state_their_traces_report(tmp_path: Path) -> None:
+    build_site_fixtures(tmp_path)
+    path = tmp_path / "published" / "ra" / "clips" / "2026-11-29.parquet"
+    reported = duckdb.execute(
+        "SELECT address, count(squawk), count(selected_altitude_ft) FROM read_parquet(?) "
+        "GROUP BY address ORDER BY address",
+        [str(path)],
+    ).fetchall()
+    assert [(address, squawks > 0, selected > 0) for address, squawks, selected in reported] == [
+        ("a71aa5", True, True),
+        ("a8c6e8", True, False),
+    ]
