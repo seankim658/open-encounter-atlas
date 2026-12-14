@@ -10,7 +10,7 @@ These files run fetch, then extract, then ra, then publish every night on any Li
 | `systemd/atlas-extract.service` | Runs `atlas-extract --nightly` once, after fetch has finished, whether fetch succeeded or not, and starts the ra service |
 | `systemd/atlas-ra.service`    | Runs `atlas-ra --nightly` once, after extract has finished, whether extract succeeded or not, and starts the publish service |
 | `systemd/atlas-publish.service` | Runs `atlas-publish --nightly` once, after ra has finished, whether ra succeeded or not |
-| `rebuild.sh`                  | Rebuilds named dates with extract, then ra, then publish. Run it as root      |
+| `rebuild.sh`                  | Rebuilds named dates with extract, then ra, then publish, or from ra or publish on. Run it as root |
 | `systemd/atlas-rebuild-extract.service` | Runs `atlas-extract` once for the dates `rebuild.sh` names, and starts ra's rebuild |
 | `systemd/atlas-rebuild-ra.service` | Runs `atlas-ra` once for those dates, after extract's rebuild has finished, whether it succeeded or not, and starts publish's rebuild |
 | `systemd/atlas-rebuild-publish.service` | Runs `atlas-publish` once for those dates, after ra's rebuild has finished, whether it succeeded or not |
@@ -159,7 +159,13 @@ sudo bash deploy/rebuild.sh 2026-11-27..2026-12-12
 sudo bash deploy/rebuild.sh 2026-11-29 2026-11-30 2026-12-06
 ```
 
-The rebuild runs in the background, as the `atlas` user with each stage's own settings and limits, so it carries on after you log out. Extract builds the dates first, at about 10 to 25 minutes each, then ra and publish, which take a few seconds each. Each stage runs whether the one before it succeeded or not, and builds only the dates the one before it has built. A rebuild takes the batch lock like any other run, so a nightly run that starts meanwhile waits for it, and `rebuild.sh` refuses to start while another rebuild is still running.
+An update that changes only what ra or publish writes leaves extract's files as they are, so the rebuild can start at that stage with `--from`. Extract's files must already be built for the dates. This skips extraction, which takes most of a rebuild's time.
+
+```bash
+sudo bash deploy/rebuild.sh --from ra 2026-11-27..2026-12-12
+```
+
+The rebuild runs in the background, as the `atlas` user with each stage's own settings and limits, so it carries on after you log out. Extract builds the dates first, at about 10 to 25 minutes each, then ra and publish, which take a few seconds each. A rebuild started `--from ra` or `--from publish` runs only that stage and the ones after it. Each stage runs whether the one before it succeeded or not, and builds only the dates the one before it has built. A rebuild takes the batch lock like any other run, so a nightly run that starts meanwhile waits for it, and `rebuild.sh` refuses to start while another rebuild is still running.
 
 Follow it, and press Ctrl-C to stop following.
 

@@ -6,17 +6,34 @@
 # background, so the rebuild carries on after you log out, and each one runs
 # whether the one before it succeeded or not, since it builds only the dates
 # the one before it has built.
+#
+# --from ra or --from publish starts the chain at that stage, for a change
+# that leaves the stages before it as they are. Those stages' files must
+# already be built for the dates.
 set -euo pipefail
 
 CONFIG_DIR=/etc/open-encounter-atlas
 DATES_FILE="$CONFIG_DIR/rebuild.env"
 UNIT_DIR=/etc/systemd/system
+STAGES=(extract ra publish)
 UNITS=(atlas-rebuild-extract.service atlas-rebuild-ra.service atlas-rebuild-publish.service)
 DATE='[0-9]{4}-[0-9]{2}-[0-9]{2}'
 
 fail() {
   echo "rebuild.sh: $1" >&2
   exit 1
+}
+
+# The index in STAGES of the stage named after --from, or 0 without it.
+first_stage() {
+  local index
+  for index in "${!STAGES[@]}"; do
+    if [[ ${STAGES[index]} == "$1" ]]; then
+      echo "$index"
+      return
+    fi
+  done
+  fail "--from must name extract, ra or publish, got '$1'."
 }
 
 check_dates() {
@@ -58,10 +75,16 @@ write_dates() {
   )
 }
 
+FIRST=0
+if [[ ${1-} == --from ]]; then
+  (($# >= 2)) || fail "--from must name extract, ra or publish."
+  FIRST=$(first_stage "$2")
+  shift 2
+fi
 check_dates "$@"
 check_host
 write_dates "$@"
-systemctl start --no-block "${UNITS[0]}"
-echo "Started rebuilding $*."
+systemctl start --no-block "${UNITS[FIRST]}"
+echo "Started rebuilding $* from ${STAGES[FIRST]}."
 echo "Follow it with: journalctl -u 'atlas-rebuild-*' -f"
 echo "Check it with: systemctl status ${UNITS[*]} --no-pager"
