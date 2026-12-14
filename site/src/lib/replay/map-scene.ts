@@ -95,44 +95,55 @@ export interface ScreenPoint {
 	y: number;
 }
 
-export interface LabelPlacement extends ScreenPoint {
-	/** Which end of the text sits at the point. */
-	anchor: 'start' | 'middle' | 'end';
-	/** Whether the text sits above the point rather than below it. */
-	above: boolean;
+/** A rectangle on screen, in pixels from the map's top left corner. */
+export interface Box {
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
 }
 
+/** How many gaps out from the line the closest approach label may go, below or above. */
+const LABEL_STEPS = 3;
+
 /**
- * Place the closest approach label GAP pixels from the middle of the line
- * between ENDS, square to it, on the side farther from every point in
- * AVOID, such as the aircraft and their labels. With nothing to avoid, it
- * goes below the line.
+ * Place the closest approach label, WIDTH by HEIGHT pixels, centred across
+ * the middle of the line between ENDS. It goes GAP pixels below the middle,
+ * or above it, then twice and three times as far, at the first place that
+ * overlaps nothing in OBSTACLES, such as the aircraft and their labels. With
+ * no clear place it takes the one that overlaps them least.
  */
 export function closestApproachLabel(
 	ends: readonly [ScreenPoint, ScreenPoint],
-	avoid: readonly ScreenPoint[],
+	size: { width: number; height: number },
+	obstacles: readonly Box[],
 	gap: number
-): LabelPlacement {
+): Box {
 	const [first, second] = ends;
 	const middle = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
-	const length = Math.hypot(second.x - first.x, second.y - first.y);
-	// A side square to the line, turned to point down the screen.
-	let side =
-		length === 0
-			? { x: 0, y: 1 }
-			: { x: -(second.y - first.y) / length, y: (second.x - first.x) / length };
-	if (side.y < 0 || (side.y === 0 && side.x < 0)) side = { x: -side.x, y: -side.y };
-	const below = { x: middle.x + side.x * gap, y: middle.y + side.y * gap };
-	const above = { x: middle.x - side.x * gap, y: middle.y - side.y * gap };
-	const chosen = clearance(above, avoid) > clearance(below, avoid) ? -1 : 1;
-	const across = side.x * chosen;
-	return {
-		...(chosen === 1 ? below : above),
-		anchor: across > 0.5 ? 'start' : across < -0.5 ? 'end' : 'middle',
-		above: side.y * chosen < 0
-	};
+	const left = middle.x - size.width / 2;
+	const candidates: Box[] = [];
+	for (let step = 1; step <= LABEL_STEPS; step++) {
+		const below = middle.y + gap * step;
+		const above = middle.y - gap * step - size.height;
+		candidates.push({ left, top: below, right: left + size.width, bottom: below + size.height });
+		candidates.push({ left, top: above, right: left + size.width, bottom: above + size.height });
+	}
+	let best = candidates[0] as Box;
+	let bestOverlap = Infinity;
+	for (const candidate of candidates) {
+		const overlap = obstacles.reduce((total, box) => total + overlapArea(candidate, box), 0);
+		if (overlap === 0) return candidate;
+		if (overlap < bestOverlap) {
+			best = candidate;
+			bestOverlap = overlap;
+		}
+	}
+	return best;
 }
 
-function clearance(point: ScreenPoint, avoid: readonly ScreenPoint[]): number {
-	return Math.min(...avoid.map((other) => Math.hypot(other.x - point.x, other.y - point.y)));
+function overlapArea(a: Box, b: Box): number {
+	const width = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+	const height = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+	return width > 0 && height > 0 ? width * height : 0;
 }

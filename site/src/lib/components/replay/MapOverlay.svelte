@@ -2,7 +2,7 @@
 	import type { Map as MapLibreMap } from 'maplibre-gl';
 	import { createSubscriber } from 'svelte/reactivity';
 	import { nameOf, type Aircraft } from '#lib/replay/event-view.js';
-	import { altitudeLabel, closestApproachLabel } from '#lib/replay/map-scene.js';
+	import { altitudeLabel, closestApproachLabel, type Box } from '#lib/replay/map-scene.js';
 	import type { LngLat, Marker } from '#lib/replay/map-track.js';
 	import { ROLE_FILL, ROLE_STROKE } from './roles';
 
@@ -18,10 +18,15 @@
 
 	const LEADER_START = 10;
 	const LEADER_END = { x: 38, y: -22 };
-	const LABEL_GAP = 30;
-	// Baselines of the closest approach label's two lines, below or above its point.
-	const BELOW_BASELINE = 10;
-	const ABOVE_BASELINE = -15;
+	const MARKER_RADIUS = 10;
+	const LABEL_GAP = 16;
+	// The closest approach label's two lines: their baselines from its top, and its height.
+	const CLOSEST_BASELINES = [10, 25] as const;
+	const CLOSEST_HEIGHT = 30;
+	// Widths of a character in each label font, in pixels, generous so labels never touch.
+	const SANS_11 = 6.2;
+	const MONO_11 = 6.8;
+	const MONO_12 = 7.4;
 
 	// Positions on screen change whenever the map moves, so reading one follows its moves.
 	// The cleanup keeps the map it subscribed to, since the prop reads as undefined once the
@@ -49,20 +54,53 @@
 		if (closest === null) return null;
 		const [first, second] = closest.line.map(project);
 		if (first === undefined || second === undefined) return null;
-		const avoid = placed.flatMap(({ point, side }) => [
-			point,
-			{ x: point.x + side * (LEADER_END.x + 30), y: point.y + LEADER_END.y }
-		]);
-		const label = closestApproachLabel([first, second], avoid, LABEL_GAP);
-		return { ...label, y: label.y + (label.above ? ABOVE_BASELINE : BELOW_BASELINE) };
+		const size = {
+			width: Math.max(
+				`Closest approach ${closest.time}`.length * SANS_11,
+				closest.values.length * MONO_12
+			),
+			height: CLOSEST_HEIGHT
+		};
+		const box = closestApproachLabel(
+			[first, second],
+			size,
+			placed.flatMap(aircraftBoxes),
+			LABEL_GAP
+		);
+		return { x: (box.left + box.right) / 2, y: box.top };
 	});
+
+	/** The boxes an aircraft's marker and its label cover on screen. */
+	function aircraftBoxes({ aircraft: plane, marker, point, side }: (typeof placed)[number]): Box[] {
+		const width = Math.max(nameOf(plane).length * MONO_12, altitudeLabel(marker).length * MONO_11);
+		const near = point.x + side * LEADER_START;
+		const far = point.x + side * (LEADER_END.x + 4 + width);
+		return [
+			{
+				left: point.x - MARKER_RADIUS,
+				top: point.y - MARKER_RADIUS,
+				right: point.x + MARKER_RADIUS,
+				bottom: point.y + MARKER_RADIUS
+			},
+			{
+				left: Math.min(near, far),
+				top: point.y + LEADER_END.y - 18,
+				right: Math.max(near, far),
+				bottom: point.y + LEADER_END.y + 15
+			}
+		];
+	}
 </script>
 
 <svg class="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
 	{#if closest !== null && closestLabel !== null}
 		<g transform="translate({closestLabel.x},{closestLabel.y})" text-anchor="middle" class="halo">
-			<text class="fill-ink-soft text-[11px]">Closest approach {closest.time}</text>
-			<text y="15" class="fill-foreground font-mono text-xs font-semibold">{closest.values}</text>
+			<text y={CLOSEST_BASELINES[0]} class="fill-ink-soft text-[11px]">
+				Closest approach {closest.time}
+			</text>
+			<text y={CLOSEST_BASELINES[1]} class="fill-foreground font-mono text-xs font-semibold">
+				{closest.values}
+			</text>
 		</g>
 	{/if}
 	{#each placed as { aircraft: plane, marker, point, side } (plane.address)}

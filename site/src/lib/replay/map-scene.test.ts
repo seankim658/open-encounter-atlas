@@ -144,53 +144,53 @@ describe('closestApproachLabel', () => {
 		{ x: 100, y: 200 },
 		{ x: 160, y: 200 }
 	] as const;
+	const size = { width: 120, height: 30 };
 
-	it('goes below a level line when the aircraft are above it', () => {
-		expect(closestApproachLabel(flat, [{ x: 130, y: 180 }], 30)).toEqual({
-			x: 130,
-			y: 230,
-			anchor: 'middle',
-			above: false
+	it('goes below the middle of the line when nothing is there', () => {
+		expect(closestApproachLabel(flat, size, [], 16)).toEqual({
+			left: 70,
+			top: 216,
+			right: 190,
+			bottom: 246
 		});
 	});
 
-	it('goes above a level line when the aircraft are below it', () => {
-		expect(closestApproachLabel(flat, [{ x: 130, y: 215 }], 30)).toEqual({
-			x: 130,
-			y: 170,
-			anchor: 'middle',
-			above: true
-		});
+	it('goes above when something sits below the line', () => {
+		const below = { left: 120, top: 210, right: 140, bottom: 240 };
+
+		expect(closestApproachLabel(flat, size, [below], 16)).toMatchObject({ top: 154, bottom: 184 });
 	});
 
-	it('goes beside an upright line, away from the aircraft', () => {
-		const upright = [
-			{ x: 100, y: 200 },
-			{ x: 100, y: 260 }
+	it('steps further out when both nearest places are taken', () => {
+		const near = [
+			{ left: 0, top: 210, right: 300, bottom: 240 },
+			{ left: 0, top: 160, right: 300, bottom: 190 }
+		];
+
+		expect(closestApproachLabel(flat, size, near, 16)).toMatchObject({ top: 248 });
+	});
+
+	it('clears aircraft labels when the two aircraft are almost on top of each other', () => {
+		const ends = [
+			{ x: 400, y: 300 },
+			{ x: 401, y: 303 }
 		] as const;
+		const labels = [
+			{ left: 300, top: 260, right: 390, bottom: 293 },
+			{ left: 410, top: 262, right: 500, bottom: 295 }
+		];
 
-		expect(closestApproachLabel(upright, [{ x: 80, y: 230 }], 30)).toMatchObject({
-			x: 130,
-			y: 230,
-			anchor: 'start'
-		});
-		expect(closestApproachLabel(upright, [{ x: 120, y: 230 }], 30)).toMatchObject({
-			x: 70,
-			anchor: 'end'
-		});
+		const box = closestApproachLabel(ends, size, labels, 16);
+
+		expect(box.top).toBeGreaterThan(301);
 	});
 
-	it('goes below when there is nothing to avoid or no line to square to', () => {
-		const point = [
-			{ x: 100, y: 200 },
-			{ x: 100, y: 200 }
-		] as const;
+	it('takes the place overlapping least when none is clear', () => {
+		const everywhere = { left: 0, top: 0, right: 1000, bottom: 1000 };
+		const lessBelow = { left: 0, top: 216, right: 1000, bottom: 230 };
 
-		expect(closestApproachLabel(point, [], 30)).toEqual({
-			x: 100,
-			y: 230,
-			anchor: 'middle',
-			above: false
-		});
+		const box = closestApproachLabel(flat, size, [everywhere, lessBelow], 16);
+
+		expect(box.top).toBeLessThan(200);
 	});
 });
