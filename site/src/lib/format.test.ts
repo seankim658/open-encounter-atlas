@@ -5,6 +5,7 @@ import {
 	longDate,
 	position,
 	positionParts,
+	shortDate,
 	utcClock,
 	wholeNumber
 } from './format';
@@ -34,6 +35,13 @@ describe('longDate', () => {
 
 	it('refuses a value that is not a date', () => {
 		expect(() => longDate('2026-13-01')).toThrow('a date must be in YYYY-MM-DD form');
+	});
+});
+
+describe('shortDate', () => {
+	it('names the month in three letters, without the year', () => {
+		expect(shortDate('2026-11-29')).toBe('29 Nov');
+		expect(shortDate('2027-09-05')).toBe('5 Sep');
 	});
 });
 

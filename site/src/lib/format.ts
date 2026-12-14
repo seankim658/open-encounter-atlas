@@ -38,12 +38,23 @@ export function utcClock(time: number, decimals = 0): string {
 
 /** Show a YYYY-MM-DD date as 29 November 2026. */
 export function longDate(date: string): string {
+	const { year, month, day } = dateParts(date);
+	return `${String(day)} ${month} ${String(year)}`;
+}
+
+/** Show a YYYY-MM-DD date as 29 Nov. */
+export function shortDate(date: string): string {
+	const { month, day } = dateParts(date);
+	return `${String(day)} ${month.slice(0, 3)}`;
+}
+
+function dateParts(date: string): { year: number; month: string; day: number } {
 	const [year, month, day] = date.split('-').map(Number);
 	const name = MONTHS[(month ?? 0) - 1];
 	if (year === undefined || name === undefined || day === undefined) {
 		throw new RangeError(`a date must be in YYYY-MM-DD form, got ${date}`);
 	}
-	return `${String(day)} ${name} ${String(year)}`;
+	return { year, month: name, day };
 }
 
 /** Show a whole number with thousands separators and a true minus sign. */
