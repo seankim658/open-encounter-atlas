@@ -214,7 +214,14 @@
 			</button>
 		</div>
 	{:else}
-		<div class="hidden overflow-x-auto md:block">
+		<!-- Focusable, so the table can be scrolled from the keyboard when it is wider than the screen. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div
+			class="hidden overflow-x-auto focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:block"
+			role="region"
+			aria-labelledby="events-heading"
+			tabindex="0"
+		>
 			<table class="w-full min-w-[1000px] border-collapse text-sm">
 				<caption class="pb-2.5 text-left text-[13px] text-muted-foreground">
 					Every advisory event whose first position is in the contiguous US, {ORDER_CAPTIONS[
