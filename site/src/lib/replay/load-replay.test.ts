@@ -1,4 +1,4 @@
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -37,6 +37,24 @@ describe('loadReplay', () => {
 		expect(replay.clips).toHaveLength(547);
 		expect(replay.aircraft.map((record) => record.address).sort()).toEqual(['a71aa5', 'a8c6e8']);
 		expect(replay.config.ra.cpa_max_gap_seconds).toBe(30);
+	});
+
+	it('reads an event published by later code than built its clips, with its own config', async () => {
+		const indexPath = path.join(root, 'index.json');
+		const index = JSON.parse(await readFile(indexPath, 'utf8')) as {
+			entries: { date: string; pipeline_version: string | null; config_sha256: string | null }[];
+		};
+		for (const entry of index.entries.filter((each) => each.date === '2026-11-29')) {
+			entry.pipeline_version = '0.0.2+later';
+			entry.config_sha256 = 'f'.repeat(64);
+		}
+		await writeFile(indexPath, JSON.stringify(index));
+
+		const replay = await loadReplay(data(), '2026-11-29', CHARLOTTE);
+
+		if (replay.status !== 'ok') throw new Error('the Charlotte date must have data');
+		expect(replay.config.ra.cpa_max_gap_seconds).toBe(30);
+		expect(replay.aircraft).toHaveLength(2);
 	});
 
 	it('reports a date without source data as having none', async () => {

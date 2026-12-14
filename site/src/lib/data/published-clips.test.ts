@@ -202,14 +202,26 @@ describe('PublishedData.clips', () => {
 		await expect(data.clips(listed, CHARLOTTE)).rejects.toThrow(FileChangedError);
 	});
 
-	it('fails as changed when the rows name another build than the index', async () => {
+	it('fails as changed when the rows name another release than the index', async () => {
 		const base = await serve(PUBLISHED_FIXTURES);
-		const entry = { ...(await entryForServedClips()), pipeline_version: '0.0.1+other' };
+		const entry = { ...(await entryForServedClips()), source_release: 'v2026.11.29-other' };
 		const data = new PublishedData(base, fetch);
 
 		await expect(data.clips(entry, CHARLOTTE)).rejects.toThrow(
-			/row 0 must have the pipeline_version its index entry names, "0.0.1\+other"/
+			/row 0 must have the source_release its index entry names, "v2026.11.29-other"/
 		);
+	});
+
+	it('reads rows built by other code or config than the index entry names', async () => {
+		const base = await serve(PUBLISHED_FIXTURES);
+		const entry = {
+			...(await entryForServedClips()),
+			pipeline_version: '0.0.2+later',
+			config_sha256: 'f'.repeat(64)
+		};
+		const data = new PublishedData(base, fetch);
+
+		expect((await data.clips(entry, CHARLOTTE)).length).toBeGreaterThan(0);
 	});
 
 	it('refuses a server that hides the ETag', async () => {

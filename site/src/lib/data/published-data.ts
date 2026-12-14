@@ -80,7 +80,7 @@ export class PublishedData {
 			footerBytes: file.footer_bytes,
 			wholeFileBytes: this.#wholeFileBytes
 		});
-		checkProvenance(rows, entry, file.path);
+		checkSource(rows, entry, file.path);
 		return rows;
 	}
 
@@ -94,9 +94,9 @@ export class PublishedData {
 		return rows;
 	}
 
-	/** Fetch the detection config ENTRY's files were published with. */
-	async config(entry: OkEntry, init?: RequestInit): Promise<DetectionConfig> {
-		return fetchDetectionConfig(this.#fetcher, this.#base, entry.config_sha256, init);
+	/** Fetch the detection config whose SHA-256 is SHA256, as a published row names it. */
+	async config(sha256: string, init?: RequestInit): Promise<DetectionConfig> {
+		return fetchDetectionConfig(this.#fetcher, this.#base, sha256, init);
 	}
 
 	async #wholeFileRows<S extends ColumnSpecs>(
@@ -108,7 +108,7 @@ export class PublishedData {
 		const file = fileOfKind(entry, kind);
 		const bytes = await fetchVerified(this.#fetcher, this.#url(file.path), file, init);
 		const rows = await readParquetRows(bytes, columns, { path: file.path });
-		checkProvenance(rows, entry, file.path);
+		checkSource(rows, entry, file.path);
 		return rows;
 	}
 
@@ -118,23 +118,24 @@ export class PublishedData {
 }
 
 /**
- * Fail unless every row of ROWS, read from PATH, records the date, source and
- * build ENTRY names.
+ * Fail unless every row of ROWS, read from PATH, records the date and the
+ * source release ENTRY names.
  *
  * A clip file read in parts has no SHA-256 check, so a stale index naming a
- * rebuilt file of the same size would otherwise go unnoticed.
+ * file rebuilt from another release would otherwise go unnoticed. The code
+ * version and config a row names are those of the stage that built it, and
+ * the stages of one date can be built by different code or config, so they
+ * are not checked against the index.
  */
-export function checkProvenance(
+export function checkSource(
 	rows: readonly Readonly<Record<string, unknown>>[],
 	entry: OkEntry,
 	path: string
 ): void {
-	const expected: Provenance = {
+	const expected: Pick<Provenance, 'date' | 'source_repository' | 'source_release'> = {
 		date: entry.date,
 		source_repository: entry.source_repository,
-		source_release: entry.source_release,
-		config_sha256: entry.config_sha256,
-		pipeline_version: entry.pipeline_version
+		source_release: entry.source_release
 	};
 	rows.forEach((row, index) => {
 		for (const [name, value] of Object.entries(expected)) {

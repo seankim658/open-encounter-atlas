@@ -16,7 +16,7 @@ describe('PublishedData', () => {
 
 		const events = await data.events(entry);
 		const messages = await data.messages(entry);
-		const config = await data.config(entry);
+		const config = await data.config(entry.config_sha256);
 
 		expect(events).toHaveLength(entry.files.find((file) => file.kind === 'events')?.rows ?? -1);
 		expect(messages).toHaveLength(109);
@@ -55,7 +55,7 @@ describe('PublishedData', () => {
 
 		const entry = okEntryOf(await data.index(init));
 		await data.events(entry, init);
-		await data.config(entry, init);
+		await data.config(entry.config_sha256, init);
 
 		expect(fetcher).toHaveBeenCalledTimes(3);
 		for (const [, options] of fetcher.mock.calls) {
