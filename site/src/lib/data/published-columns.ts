@@ -75,6 +75,15 @@ export const CLIP_COLUMNS = {
 	track_deg: nullable('double'),
 	baro_rate_fpm: nullable('int32'),
 	position_source: nullable('string'),
+	// The reported state is empty on every point that does not report it.
+	squawk: nullable('string'),
+	emergency: nullable('string'),
+	category: nullable('string'),
+	selected_altitude_ft: nullable('int32'),
+	selected_heading_deg: nullable('double'),
+	altimeter_setting_hpa: nullable('double'),
+	autopilot_modes: nullable('list of string'),
+	position_accuracy_nac_p: nullable('int32'),
 	...PROVENANCE
 } as const;
 

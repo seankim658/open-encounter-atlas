@@ -9,7 +9,7 @@ import pytest
 
 from atlas_extract.clip_file import write_clip_file
 from atlas_extract.clips import ClipPoint
-from atlas_extract.traces import TrackPoint
+from atlas_extract.traces import ReportedState, TrackPoint
 from atlas_parquet.writer import connect
 from atlas_schemas.clips import CLIP_COLUMNS, clips_key
 from atlas_schemas.provenance import Provenance
@@ -24,6 +24,20 @@ PROVENANCE = Provenance(
 )
 CRJ = "2026-11-29:a71aa5:01:58:34.2"
 ERJ = "2026-11-29:a8c6e8:01:58:34.5"
+REPORTED = ReportedState(
+    squawk="2155",
+    emergency="none",
+    category="A3",
+    selected_altitude_ft=7008,
+    selected_heading_deg=118.12,
+    altimeter_setting_hpa=1015.2,
+    autopilot_modes=("autopilot", "lnav"),
+    nac_p=10,
+)
+REPORTED_COLUMNS = (
+    "squawk", "emergency", "category", "selected_altitude_ft", "selected_heading_deg",
+    "altimeter_setting_hpa", "autopilot_modes", "position_accuracy_nac_p",
+)  # fmt: skip
 
 
 def clip(address: str, time: float, keys: tuple[str, ...] = (CRJ,), **changes: Any) -> ClipPoint:
@@ -39,6 +53,7 @@ def clip(address: str, time: float, keys: tuple[str, ...] = (CRJ,), **changes: A
         "track_deg": 39.0,
         "baro_rate": -900,
         "source": "adsb_icao",
+        "reported": REPORTED,
     }
     return ClipPoint(TrackPoint(**(fields | changes)), keys)
 
@@ -89,6 +104,14 @@ def test_rows_keep_each_value_and_name_their_source(
         "track_deg": 39.0,
         "baro_rate_fpm": -900,
         "position_source": "adsb_icao",
+        "squawk": "2155",
+        "emergency": "none",
+        "category": "A3",
+        "selected_altitude_ft": 7008,
+        "selected_heading_deg": 118.12,
+        "altimeter_setting_hpa": 1015.2,
+        "autopilot_modes": ["autopilot", "lnav"],
+        "position_accuracy_nac_p": 10,
         "source_repository": "adsblol/globe_history_2026",
         "source_release": "v2026.11.29-planes-readsb-prod-0",
         "config_sha256": "c" * 64,
@@ -102,11 +125,21 @@ def test_missing_values_are_written_as_null(
     ground = clip(
         "a71aa5", 1.0, baro_altitude_ft=None, on_ground=True, geom_altitude_ft=None,
         ground_speed_kt=None, track_deg=None, baro_rate=None, source=None,
+        reported=ReportedState(),
     )  # fmt: skip
     [row] = rows(written(connection, [ground], tmp_path))
     assert row["on_ground"] is True
     nullable = ("baro_altitude_ft", "geom_altitude_ft", "ground_speed_kt", "track_deg")
     assert all(row[name] is None for name in (*nullable, "baro_rate_fpm", "position_source"))
+    assert all(row[name] is None for name in REPORTED_COLUMNS)
+
+
+def test_empty_autopilot_modes_stay_an_empty_list(
+    connection: duckdb.DuckDBPyConnection, tmp_path: Path
+) -> None:
+    point = clip("a71aa5", 1.0, reported=ReportedState(autopilot_modes=()))
+    [row] = rows(written(connection, [point], tmp_path))
+    assert row["autopilot_modes"] == []
 
 
 def test_rows_are_ordered_by_aircraft_then_time(

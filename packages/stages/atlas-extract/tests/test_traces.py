@@ -7,11 +7,29 @@ from typing import Any
 
 import pytest
 
-from atlas_extract.traces import TraceFormatError, Track, parse_trace_file
+from atlas_extract.traces import (
+    NOT_REPORTED,
+    ReportedState,
+    TraceFormatError,
+    Track,
+    parse_trace_file,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SOURCE = "traces/a5/trace_full_a71aa5.json"
 START = 1795910400.0
+DETAIL = {
+    "type": "adsb_icao",
+    "squawk": "2155",
+    "emergency": "none",
+    "category": "A3",
+    "nav_altitude_mcp": 7008,
+    "nav_heading": 118.12,
+    "nav_qnh": 1015.2,
+    "nav_modes": ["autopilot", "lnav"],
+    "nac_p": 10,
+    "sil": 3,
+}
 
 
 def row(offset: Any, **changes: Any) -> list[Any]:
@@ -68,6 +86,20 @@ def test_real_trace_reads_every_row_in_time_order() -> None:
     assert first.source == "adsb_icao"
 
 
+def test_real_trace_row_with_detail_keeps_its_reported_state() -> None:
+    track = parse_trace_file((FIXTURES / "trace_full_a71aa5.json").read_bytes(), SOURCE)
+    assert track.point(412).reported == ReportedState(
+        squawk="2155",
+        emergency="none",
+        category="A3",
+        selected_altitude_ft=7008,
+        selected_heading_deg=118.12,
+        altimeter_setting_hpa=1015.2,
+        autopilot_modes=None,
+        nac_p=10,
+    )
+
+
 def test_airborne_row_keeps_its_values() -> None:
     point = read(trace(row(100.5))).point(0)
     assert point.time == START + 100.5
@@ -103,6 +135,39 @@ def test_row_from_an_older_readsb_has_no_geometric_values() -> None:
     point = read(trace(row(1)[:10])).point(0)
     assert point.geom_altitude_ft is None
     assert point.source == "adsb_icao"
+
+
+def test_detail_values_are_kept_as_reported() -> None:
+    reported = read(trace(row(1, detail=DETAIL))).point(0).reported
+    assert reported == ReportedState(
+        squawk="2155",
+        emergency="none",
+        category="A3",
+        selected_altitude_ft=7008,
+        selected_heading_deg=118.12,
+        altimeter_setting_hpa=1015.2,
+        autopilot_modes=("autopilot", "lnav"),
+        nac_p=10,
+    )
+
+
+def test_row_without_detail_reports_nothing() -> None:
+    assert read(trace(row(1))).point(0).reported == NOT_REPORTED
+
+
+def test_detail_leaves_out_what_it_does_not_report() -> None:
+    reported = read(trace(row(1, detail={"type": "adsb_icao", "squawk": "1200"}))).point(0).reported
+    assert reported == ReportedState(squawk="1200")
+
+
+def test_reported_value_is_not_carried_to_a_later_row() -> None:
+    track = read(trace(row(1, detail=DETAIL), row(2)))
+    assert track.point(1).reported == NOT_REPORTED
+
+
+def test_empty_autopilot_modes_are_kept_apart_from_none_reported() -> None:
+    reported = read(trace(row(1, detail={"nav_modes": []}))).point(0).reported
+    assert reported.autopilot_modes == ()
 
 
 def test_upper_case_address_is_read_in_lower_case() -> None:
@@ -154,3 +219,39 @@ def test_bad_file_is_refused_when_read(raw: bytes, expected: str) -> None:
 )
 def test_bad_value_is_refused_naming_the_row(change: dict[str, Any], expected: str) -> None:
     assert refused(trace(row(1, **change))) == f"{SOURCE} row 1: {expected}"
+
+
+@pytest.mark.parametrize(
+    ("detail", "expected"),
+    [
+        ("adsb_icao", "detail must be an object or null, got 'adsb_icao'"),
+        ({"squawk": 2155}, "squawk must be text matching [0-7]{4} or null, got 2155"),
+        ({"squawk": "2158"}, "squawk must be text matching [0-7]{4} or null, got '2158'"),
+        ({"squawk": "215"}, "squawk must be text matching [0-7]{4} or null, got '215'"),
+        ({"emergency": 0}, "emergency must be text or null, got 0"),
+        ({"category": "E1"}, "category must be text matching [A-D][0-7] or null, got 'E1'"),
+        (
+            {"nav_altitude_mcp": 7008.5},
+            "selected altitude must be a whole number or null, got 7008.5",
+        ),
+        ({"nav_heading": "118"}, "selected heading must be a number or null, got '118'"),
+        ({"nav_qnh": False}, "altimeter setting must be a number or null, got False"),
+        (
+            {"nav_modes": "autopilot"},
+            "autopilot modes must be a list of text or null, got 'autopilot'",
+        ),
+        (
+            {"nav_modes": ["lnav", 1]},
+            "autopilot modes must be a list of text or null, got ['lnav', 1]",
+        ),
+        ({"nac_p": 12}, "NACp must be a whole number from 0 to 11 or null, got 12"),
+        ({"nac_p": "9"}, "NACp must be a whole number or null, got '9'"),
+    ],
+)
+def test_bad_detail_value_is_refused_naming_the_row(detail: object, expected: str) -> None:
+    assert refused(trace(row(1, detail=detail))) == f"{SOURCE} row 1: {expected}"
+
+
+def test_detail_values_extraction_does_not_keep_are_not_read() -> None:
+    reported = read(trace(row(1, detail={"sil": "high", "ias": None}))).point(0).reported
+    assert reported == NOT_REPORTED

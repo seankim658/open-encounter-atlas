@@ -8,6 +8,11 @@ object of extra detail or null, the position source, geometric altitude,
 geometric vertical rate, indicated airspeed and roll angle. Older readsb
 versions stop after the position source.
 
+The object of extra detail holds more of the aircraft's reported state. Most
+rows have none, and what one holds depends on the aircraft's equipment, so
+each value kept from it is null where the row does not report it. A value is
+never taken from an earlier row, since the aircraft did not report it again.
+
 Every row's time is checked when the file is read. The other fields of a
 row are checked only when a clip uses it, since most of a day's rows lie
 outside every clip.
@@ -17,6 +22,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 import zlib
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
@@ -24,14 +30,44 @@ from typing import TypeGuard
 
 ON_GROUND = "ground"
 SHORTEST_ROW = 10
+DETAIL_INDEX = 8
 FLAG_RATE_IS_GEOMETRIC = 4
 FLAG_ALTITUDE_IS_GEOMETRIC = 8
+SQUAWK = re.compile(r"[0-7]{4}")
+"""A Mode A code, four octal digits."""
+EMITTER_CATEGORY = re.compile(r"[A-D][0-7]")
+"""An ADS-B emitter category, a set letter and a number within the set."""
+HIGHEST_NAC_P = 11
 
 Row = list[object]
 
 
 class TraceFormatError(Exception):
     """A trace file cannot be read or a row in it breaks a rule."""
+
+
+@dataclass(frozen=True, slots=True)
+class ReportedState:
+    """The values a row's object of extra detail reports, each None where it reports none.
+
+    SQUAWK is the Mode A code as its four octal digits. SELECTED_ALTITUDE_FT
+    and SELECTED_HEADING_DEG are what the crew set on the autopilot's control
+    panel, and ADS-B does not say whether the heading is true or magnetic.
+    ALTIMETER_SETTING_HPA is in hectopascals. NAC_P is the Navigation
+    Accuracy Category for position.
+    """
+
+    squawk: str | None = None
+    emergency: str | None = None
+    category: str | None = None
+    selected_altitude_ft: int | None = None
+    selected_heading_deg: float | None = None
+    altimeter_setting_hpa: float | None = None
+    autopilot_modes: tuple[str, ...] | None = None
+    nac_p: int | None = None
+
+
+NOT_REPORTED = ReportedState()
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +90,7 @@ class TrackPoint:
     track_deg: float | None
     baro_rate: int | None
     source: str | None
+    reported: ReportedState = NOT_REPORTED
 
 
 class Track:
@@ -143,6 +180,27 @@ def to_point(address: str, time: float, row: Row, source: str) -> TrackPoint:
         track_deg=optional_float(row, 5, source, "track"),
         baro_rate=optional_int(row, 7, source, "vertical rate") if rate_is_baro else None,
         source=optional_str(row, 9, source, "position source"),
+        reported=reported_state(row[DETAIL_INDEX], source),
+    )
+
+
+def reported_state(detail: object, source: str) -> ReportedState:
+    """Read the values kept from DETAIL, a row's object of extra detail or None."""
+    if detail is None:
+        return NOT_REPORTED
+    if not isinstance(detail, dict):
+        raise TraceFormatError(f"{source}: detail must be an object or null, got {detail!r}")
+    return ReportedState(
+        squawk=matching_text(detail.get("squawk"), SQUAWK, source, "squawk"),
+        emergency=text_or_none(detail.get("emergency"), source, "emergency"),
+        category=matching_text(detail.get("category"), EMITTER_CATEGORY, source, "category"),
+        selected_altitude_ft=whole_or_none(
+            detail.get("nav_altitude_mcp"), source, "selected altitude"
+        ),
+        selected_heading_deg=number_or_none(detail.get("nav_heading"), source, "selected heading"),
+        altimeter_setting_hpa=number_or_none(detail.get("nav_qnh"), source, "altimeter setting"),
+        autopilot_modes=texts_or_none(detail.get("nav_modes"), source, "autopilot modes"),
+        nac_p=nac_p_or_none(detail.get("nac_p"), source),
     )
 
 
@@ -152,7 +210,18 @@ def value_at(row: Row, index: int) -> object:
 
 
 def optional_int(row: Row, index: int, source: str, name: str) -> int | None:
-    value = value_at(row, index)
+    return whole_or_none(value_at(row, index), source, name)
+
+
+def optional_float(row: Row, index: int, source: str, name: str) -> float | None:
+    return number_or_none(value_at(row, index), source, name)
+
+
+def optional_str(row: Row, index: int, source: str, name: str) -> str | None:
+    return text_or_none(value_at(row, index), source, name)
+
+
+def whole_or_none(value: object, source: str, name: str) -> int | None:
     if value is None:
         return None
     if is_number(value) and float(value).is_integer():
@@ -160,8 +229,7 @@ def optional_int(row: Row, index: int, source: str, name: str) -> int | None:
     raise TraceFormatError(f"{source}: {name} must be a whole number or null, got {value!r}")
 
 
-def optional_float(row: Row, index: int, source: str, name: str) -> float | None:
-    value = value_at(row, index)
+def number_or_none(value: object, source: str, name: str) -> float | None:
     if value is None:
         return None
     if is_number(value):
@@ -169,11 +237,37 @@ def optional_float(row: Row, index: int, source: str, name: str) -> float | None
     raise TraceFormatError(f"{source}: {name} must be a number or null, got {value!r}")
 
 
-def optional_str(row: Row, index: int, source: str, name: str) -> str | None:
-    value = value_at(row, index)
+def text_or_none(value: object, source: str, name: str) -> str | None:
     if value is None or isinstance(value, str):
         return value
     raise TraceFormatError(f"{source}: {name} must be text or null, got {value!r}")
+
+
+def matching_text(value: object, pattern: re.Pattern[str], source: str, name: str) -> str | None:
+    """Return VALUE when it is None or text matching PATTERN whole, failing otherwise."""
+    if value is None or (isinstance(value, str) and pattern.fullmatch(value)):
+        return value
+    raise TraceFormatError(
+        f"{source}: {name} must be text matching {pattern.pattern} or null, got {value!r}"
+    )
+
+
+def texts_or_none(value: object, source: str, name: str) -> tuple[str, ...] | None:
+    if value is None:
+        return None
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return tuple(value)
+    raise TraceFormatError(f"{source}: {name} must be a list of text or null, got {value!r}")
+
+
+def nac_p_or_none(value: object, source: str) -> int | None:
+    nac_p = whole_or_none(value, source, "NACp")
+    if nac_p is not None and not 0 <= nac_p <= HIGHEST_NAC_P:
+        raise TraceFormatError(
+            f"{source}: NACp must be a whole number from 0 to {HIGHEST_NAC_P} or null, "
+            f"got {value!r}"
+        )
+    return nac_p
 
 
 def coordinate(row: Row, index: int, source: str, name: str, limit: float) -> float:

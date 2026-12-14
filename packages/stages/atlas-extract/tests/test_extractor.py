@@ -69,6 +69,32 @@ def test_date_stores_its_advisory_files_clips_and_record(
     assert summary.points == len(rows)
 
 
+def test_clips_keep_the_state_each_point_reports(
+    store: LocalStore, release: FakeRelease, tmp_path: Path
+) -> None:
+    extract(store, release, tmp_path)
+    path = tmp_path / "clips.parquet"
+    path.write_bytes(store.get("clips/2026-11-29.parquet"))
+    reported = (
+        duckdb.read_parquet(str(path))
+        .filter("address = 'a71aa5' AND squawk IS NOT NULL")
+        .order("time")
+        .project("squawk, category, selected_altitude_ft")
+        .fetchall()
+    )
+    assert {(squawk, category) for squawk, category, _ in reported} == {("2155", "A3")}
+    assert changes([altitude for *_, altitude in reported]) == [7008, 4992, 4000]
+
+
+def changes(values: list[object]) -> list[object]:
+    """Return VALUES with each run of equal values cut to its first."""
+    kept: list[object] = []
+    for value in values:
+        if not kept or kept[-1] != value:
+            kept.append(value)
+    return kept
+
+
 def test_release_with_traces_first_is_read_twice_for_the_same_clips(
     store: LocalStore, release: FakeRelease, tmp_path: Path
 ) -> None:

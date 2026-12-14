@@ -32,6 +32,8 @@ def write_clip_file(
 
 def clip_row(clip: ClipPoint, provenance: Provenance) -> dict[str, object]:
     point = clip.point
+    reported = point.reported
+    modes = reported.autopilot_modes
     return {
         "date": provenance.date.isoformat(),
         "address": point.address,
@@ -46,5 +48,13 @@ def clip_row(clip: ClipPoint, provenance: Provenance) -> dict[str, object]:
         "track_deg": point.track_deg,
         "baro_rate_fpm": point.baro_rate,
         "position_source": point.source,
+        "squawk": reported.squawk,
+        "emergency": reported.emergency,
+        "category": reported.category,
+        "selected_altitude_ft": reported.selected_altitude_ft,
+        "selected_heading_deg": reported.selected_heading_deg,
+        "altimeter_setting_hpa": reported.altimeter_setting_hpa,
+        "autopilot_modes": None if modes is None else list(modes),
+        "position_accuracy_nac_p": reported.nac_p,
         **provenance.columns(),
     }
