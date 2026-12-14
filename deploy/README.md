@@ -10,6 +10,10 @@ These files run fetch, then extract, then ra, then publish every night on any Li
 | `systemd/atlas-extract.service` | Runs `atlas-extract --nightly` once, after fetch has finished, whether fetch succeeded or not, and starts the ra service |
 | `systemd/atlas-ra.service`    | Runs `atlas-ra --nightly` once, after extract has finished, whether extract succeeded or not, and starts the publish service |
 | `systemd/atlas-publish.service` | Runs `atlas-publish --nightly` once, after ra has finished, whether ra succeeded or not |
+| `rebuild.sh`                  | Rebuilds named dates with extract, then ra, then publish. Run it as root      |
+| `systemd/atlas-rebuild-extract.service` | Runs `atlas-extract` once for the dates `rebuild.sh` names, and starts ra's rebuild |
+| `systemd/atlas-rebuild-ra.service` | Runs `atlas-ra` once for those dates, after extract's rebuild has finished, whether it succeeded or not, and starts publish's rebuild |
+| `systemd/atlas-rebuild-publish.service` | Runs `atlas-publish` once for those dates, after ra's rebuild has finished, whether it succeeded or not |
 
 | Path                                | Holds                                                                    |
 | ----------------------------------- | ------------------------------------------------------------------------ |
@@ -18,6 +22,7 @@ These files run fetch, then extract, then ra, then publish every night on any Li
 | `/etc/open-encounter-atlas/extract.env` | Extract's settings, readable by root only                           |
 | `/etc/open-encounter-atlas/ra.env`  | Ra's settings, readable by root only                                     |
 | `/etc/open-encounter-atlas/publish.env` | Publish's settings, readable by root only                            |
+| `/etc/open-encounter-atlas/rebuild.env` | Written by `rebuild.sh`. The dates of the rebuild it last started |
 | `/etc/open-encounter-atlas/install.env` | Written by `install.sh`. The checkout's commit, named in every output beside the package version, and the scratch folder and lock below. It is read after each stage's own file, so these win |
 | `/var/lib/open-encounter-atlas`     | The batch lock, kept by systemd for the `atlas` user                     |
 | `/var/cache/open-encounter-atlas`   | Scratch files, kept by systemd for the `atlas` user                      |
@@ -140,3 +145,37 @@ sudo bash deploy/install.sh
 When an update adds a stage, `install.sh` writes that stage's settings file from `.env.example` and stops. Fill it in as step 4 describes, then run `install.sh` again.
 
 `install.sh` refuses a checkout with uncommitted changes, since no commit would describe the code that runs. A checkout that root owns works the same way, with `sudo git pull` in place of `git pull`.
+
+## Rebuilding dates
+
+A stage counts a date as built when its completion record names the release the date's manifest names, whatever code built it. So an update that changes what a stage writes, or a change to the detection config, rebuilds no date on its own. Rebuild the dates it affects once the update is installed, naming each date or an inclusive range.
+
+```bash
+cd /opt/open-encounter-atlas
+sudo bash deploy/rebuild.sh 2026-11-27..2026-12-12
+```
+
+```bash
+sudo bash deploy/rebuild.sh 2026-11-29 2026-11-30 2026-12-06
+```
+
+The rebuild runs in the background, as the `atlas` user with each stage's own settings and limits, so it carries on after you log out. Extract builds the dates first, at about 10 to 25 minutes each, then ra and publish, which take a few seconds each. Each stage runs whether the one before it succeeded or not, and builds only the dates the one before it has built. A rebuild takes the batch lock like any other run, so a nightly run that starts meanwhile waits for it, and `rebuild.sh` refuses to start while another rebuild is still running.
+
+Follow it, and press Ctrl-C to stop following.
+
+```bash
+sudo journalctl -u 'atlas-rebuild-*' -f
+```
+
+It has finished when `systemctl status` shows none of the three units `activating`. Each stage's log then ends with a line such as `extract: 16 dates run, 0 failed`, followed by any date that failed and why. Publish also logs a line starting `publish index:` once it has rebuilt the staging index.
+
+```bash
+systemctl status atlas-rebuild-extract.service atlas-rebuild-ra.service atlas-rebuild-publish.service --no-pager
+sudo journalctl -u 'atlas-rebuild-*' --since today --no-pager | grep -E "dates run|publish index|failed:"
+```
+
+A date that fails keeps its earlier files. Fix the cause, then rebuild that date alone. To stop a rebuild, stop all three units, then rebuild any date it had not finished.
+
+```bash
+sudo systemctl stop atlas-rebuild-extract.service atlas-rebuild-ra.service atlas-rebuild-publish.service
+```

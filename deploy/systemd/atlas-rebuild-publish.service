@@ -1,0 +1,42 @@
+[Unit]
+Description=Open Encounter Atlas rebuild of named dates, publish
+# Run once ra's rebuild has finished, whether it succeeded or not, since
+# publish stages only the dates ra has built.
+Wants=network-online.target
+After=network-online.target atlas-rebuild-ra.service
+
+[Service]
+Type=oneshot
+User=atlas
+Group=atlas
+WorkingDirectory=/opt/open-encounter-atlas
+# publish.env holds this stage's settings and install.env the commit, scratch
+# folder and lock, as for the nightly run. rebuild.env, written by
+# deploy/rebuild.sh, names the dates, which systemd splits at each space.
+EnvironmentFile=/etc/open-encounter-atlas/publish.env
+EnvironmentFile=/etc/open-encounter-atlas/install.env
+EnvironmentFile=/etc/open-encounter-atlas/rebuild.env
+ExecStart=/opt/open-encounter-atlas/.venv/bin/atlas-publish $ATLAS_REBUILD_DATES
+# The folders install.env names, kept by systemd for the atlas user. The
+# batch lock lives in the state folder and scratch files in the cache folder.
+StateDirectory=open-encounter-atlas
+StateDirectoryMode=0700
+CacheDirectory=open-encounter-atlas
+CacheDirectoryMode=0700
+
+# Yield to everything else on the host, and be the first process ended when
+# memory runs out, as the nightly run does.
+Nice=19
+CPUSchedulingPolicy=batch
+IOSchedulingClass=idle
+MemoryMax=256M
+OOMScoreAdjust=1000
+
+# A rebuild can name many dates, at up to about 25 minutes each for extract.
+TimeoutStartSec=1d
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes

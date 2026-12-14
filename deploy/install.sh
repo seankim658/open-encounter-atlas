@@ -17,7 +17,8 @@ UNIT_DIR=/etc/systemd/system
 STAGES=(fetch extract ra publish)
 UNITS=(
   atlas-fetch.service atlas-fetch.timer atlas-extract.service atlas-ra.service
-  atlas-publish.service
+  atlas-publish.service atlas-rebuild-extract.service atlas-rebuild-ra.service
+  atlas-rebuild-publish.service
 )
 TIMERS=(atlas-fetch.timer)
 

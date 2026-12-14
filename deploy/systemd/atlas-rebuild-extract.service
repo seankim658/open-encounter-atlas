@@ -1,0 +1,42 @@
+[Unit]
+Description=Open Encounter Atlas rebuild of named dates, extract
+# Started by deploy/rebuild.sh. It also starts ra's rebuild, which waits for
+# this one to finish, as the nightly extract starts the nightly ra.
+Wants=network-online.target atlas-rebuild-ra.service
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=atlas
+Group=atlas
+WorkingDirectory=/opt/open-encounter-atlas
+# extract.env holds this stage's settings and install.env the commit, scratch
+# folder and lock, as for the nightly run. rebuild.env, written by
+# deploy/rebuild.sh, names the dates, which systemd splits at each space.
+EnvironmentFile=/etc/open-encounter-atlas/extract.env
+EnvironmentFile=/etc/open-encounter-atlas/install.env
+EnvironmentFile=/etc/open-encounter-atlas/rebuild.env
+ExecStart=/opt/open-encounter-atlas/.venv/bin/atlas-extract $ATLAS_REBUILD_DATES
+# The folders install.env names, kept by systemd for the atlas user. The
+# batch lock lives in the state folder and scratch files in the cache folder.
+StateDirectory=open-encounter-atlas
+StateDirectoryMode=0700
+CacheDirectory=open-encounter-atlas
+CacheDirectoryMode=0700
+
+# Yield to everything else on the host, and be the first process ended when
+# memory runs out, as the nightly run does.
+Nice=19
+CPUSchedulingPolicy=batch
+IOSchedulingClass=idle
+MemoryMax=512M
+OOMScoreAdjust=1000
+
+# A rebuild can name many dates, at up to about 25 minutes each for extract.
+TimeoutStartSec=1d
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
