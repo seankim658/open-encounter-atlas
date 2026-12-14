@@ -2,7 +2,8 @@
 
 The index is the public store's entry point. A reader learns from it which
 dates exist and which have no source data, and where each file is, with
-the row count, digest and provenance to check it by. A date whose source
+the row count, digest and provenance to check it by. Each file's footer
+length lets a reader fetch exactly the footer of a file it reads in parts. A date whose source
 manifest is missing or failed is listed with no files, so a gap is never
 read as a quiet day.
 
@@ -41,6 +42,8 @@ class PublishedFile(BaseModel):
     rows: int = Field(ge=0)
     bytes: int = Field(ge=0)
     sha256: Sha256Hex
+    footer_bytes: int = Field(gt=0)
+    """How many bytes at the end of the file hold its Parquet footer."""
 
 
 class DateEntry(BaseModel):

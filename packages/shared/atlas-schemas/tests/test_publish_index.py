@@ -24,7 +24,9 @@ NOW = dt.datetime(2026, 11, 30, 7, 0, tzinfo=dt.UTC)
 
 def a_file(kind: FileKind = FileKind.EVENTS) -> PublishedFile:
     path = f"ra/{kind}/2026-11-29.parquet"
-    return PublishedFile(kind=kind, path=path, rows=227, bytes=40_000, sha256="a" * 64)
+    return PublishedFile(
+        kind=kind, path=path, rows=227, bytes=40_000, sha256="a" * 64, footer_bytes=6_000
+    )
 
 
 def ok_entry(date: dt.date = DATE) -> DateEntry:

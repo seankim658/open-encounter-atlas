@@ -92,6 +92,7 @@ def test_a_staged_date_records_each_files_rows_size_and_digest(stores: Stores) -
         data = stores.private.get(f"staging/{published.path}")
         assert published.bytes == len(data)
         assert published.sha256 == hashlib.sha256(data).hexdigest()
+        assert published.footer_bytes == int.from_bytes(data[-8:-4], "little") + 8
     assert [(file.path, file.rows) for file in entry.files] == [
         ("ra/events/2026-11-29.parquet", 1),
         ("ra/messages/2026-11-29.parquet", 1),

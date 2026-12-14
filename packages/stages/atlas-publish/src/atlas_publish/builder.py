@@ -21,6 +21,7 @@ from pathlib import Path
 
 import duckdb
 
+from atlas_parquet.footer import footer_bytes
 from atlas_parquet.writer import connect
 from atlas_publish.aircraft_file import check_published_aircraft, write_published_aircraft
 from atlas_publish.clip_file import ClipFileFacts, check_published_clips, write_published_clips
@@ -171,7 +172,14 @@ class DateBuilder:
         data = path.read_bytes()
         self._store.put(staging_key(published), data)
         sha256 = hashlib.sha256(data).hexdigest()
-        return PublishedFile(kind=kind, path=published, rows=rows, bytes=len(data), sha256=sha256)
+        return PublishedFile(
+            kind=kind,
+            path=published,
+            rows=rows,
+            bytes=len(data),
+            sha256=sha256,
+            footer_bytes=footer_bytes(data),
+        )
 
     def _store_entry(
         self, date: dt.date, release: ReleaseIdentity, files: tuple[PublishedFile, ...]

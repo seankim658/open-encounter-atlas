@@ -20,28 +20,32 @@
           "path": "ra/events/2026-11-29.parquet",
           "rows": 3,
           "bytes": 5481,
-          "sha256": "510ce888a797ffa4e32fd9062aaa8984ffdb96970a98e870498e2450b6c76e94"
+          "sha256": "510ce888a797ffa4e32fd9062aaa8984ffdb96970a98e870498e2450b6c76e94",
+          "footer_bytes": 3808
         },
         {
           "kind": "messages",
           "path": "ra/messages/2026-11-29.parquet",
           "rows": 109,
           "bytes": 6477,
-          "sha256": "b6dc5203125ae0b498446ee8758f84a0d1d77f106e88f0fedee6c7523142f5b2"
+          "sha256": "b6dc5203125ae0b498446ee8758f84a0d1d77f106e88f0fedee6c7523142f5b2",
+          "footer_bytes": 2589
         },
         {
           "kind": "clips",
           "path": "ra/clips/2026-11-29.parquet",
           "rows": 1091,
           "bytes": 18834,
-          "sha256": "684b1c39f7e150782074091d67d58ef5db6f230b3f4e2455edb077dae78ea090"
+          "sha256": "684b1c39f7e150782074091d67d58ef5db6f230b3f4e2455edb077dae78ea090",
+          "footer_bytes": 3727
         },
         {
           "kind": "aircraft",
           "path": "ra/aircraft/2026-11-29.parquet",
           "rows": 2,
           "bytes": 2605,
-          "sha256": "2046d42e7bc7d92aa319b3a6f1e6fe1e707763a7bbf3c92d2e6a3cf4653cbc4c"
+          "sha256": "2046d42e7bc7d92aa319b3a6f1e6fe1e707763a7bbf3c92d2e6a3cf4653cbc4c",
+          "footer_bytes": 1951
         }
       ]
     }

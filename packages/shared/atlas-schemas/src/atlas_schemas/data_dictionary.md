@@ -85,13 +85,14 @@ Each entry describes one layer's files for one date.
 
 Each file is listed with what is needed to fetch and check it.
 
-| Field    | Type    | Meaning                                     |
-| -------- | ------- | ------------------------------------------- |
-| `kind`   | string  | `events`, `messages`, `clips` or `aircraft` |
-| `path`   | string  | The file's path from the data domain        |
-| `rows`   | integer | The file's row count                        |
-| `bytes`  | integer | The file's size                             |
-| `sha256` | string  | The SHA-256 of the file's bytes             |
+| Field          | Type    | Meaning                                                                                                                                                                                             |
+| -------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`         | string  | `events`, `messages`, `clips` or `aircraft`                                                                                                                                                         |
+| `path`         | string  | The file's path from the data domain                                                                                                                                                                |
+| `rows`         | integer | The file's row count                                                                                                                                                                                |
+| `bytes`        | integer | The file's size                                                                                                                                                                                     |
+| `sha256`       | string  | The SHA-256 of the file's bytes                                                                                                                                                                     |
+| `footer_bytes` | integer | How many bytes at the end of the file hold its Parquet footer, its metadata, the metadata's length and the closing `PAR1`, so fetching that many bytes from the end reads the footer in one request |
 
 ## Advisory events, `ra/events/{date}.parquet`
 
