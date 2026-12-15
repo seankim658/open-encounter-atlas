@@ -20,6 +20,7 @@
 	import EventHeading from './EventHeading.svelte';
 	import ReplayDock from './ReplayDock.svelte';
 	import ReplayMap from './ReplayMap.svelte';
+	import { MAP_BUTTON } from './map-button';
 	import SourceSection from './SourceSection.svelte';
 	import { holdPageStill } from './page-scroll.svelte';
 
@@ -82,14 +83,14 @@
 		inset={{ bottom: dockHeight + MARGIN, right: details ? PANEL_WIDTH + MARGIN : 0 }}
 	>
 		{#snippet leading()}
-			<Button variant="outline" class="h-9 bg-card px-3 text-sm shadow-md" onclick={onexit}>
+			<Button variant="outline" class="{MAP_BUTTON} px-3" onclick={onexit}>
 				<Minimize2 />Exit full screen
 			</Button>
 		{/snippet}
 		{#snippet trailing()}
 			<Button
 				variant="outline"
-				class="size-9 bg-card shadow-md"
+				class="{MAP_BUTTON} w-9 px-0"
 				aria-label="Event details"
 				aria-expanded={details}
 				aria-controls="replay-details"

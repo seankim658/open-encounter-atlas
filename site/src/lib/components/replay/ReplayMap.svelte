@@ -71,6 +71,10 @@
 		trailing?: Snippet;
 	} = $props();
 
+	const ATTRIBUTION = 'Data: adsb.lol contributors, ODbL';
+	// The map's own controls, which its labels keep clear of like the buttons laid over it.
+	const MAP_CORNERS = '.maplibregl-ctrl-top-left, .maplibregl-ctrl-bottom-left';
+	const cornerCovers: (() => void)[] = [];
 	// The map's buttons sit this far in from its edge, or from a panel covering its right side.
 	const CONTROLS_MARGIN = 12;
 	// The map never zooms in past the point where a street fills the screen.
@@ -92,6 +96,7 @@
 	let shownBounds: Bounds | null = $state.raw(null);
 
 	const wide = new MediaQuery('min-width: 1024px');
+	// On a phone the map's buttons sit at its bottom, by the thumb and above the sheet.
 	const phone = new MediaQuery('max-width: 639px');
 	// The full-screen view has the sidebar and dock for this, so it leaves the inset out.
 	const showInset = $derived(wide.current && !fill);
@@ -134,6 +139,7 @@
 		});
 		return () => {
 			cancelled = true;
+			for (const uncover of cornerCovers.splice(0)) uncover();
 			created?.remove();
 			map = undefined;
 		};
@@ -192,13 +198,7 @@
 				},
 				...startingView(),
 				maxZoom: MAX_ZOOM,
-				attributionControl: {
-					compact: false,
-					customAttribution: 'Data: adsb.lol contributors, ODbL'
-				},
-				// In a page that scrolls, the wheel and one finger scroll past the map. Filling the
-				// view, the map has nothing to scroll past, so they zoom and pan it.
-				cooperativeGestures: !fill,
+				attributionControl: false,
 				dragRotate: false,
 				pitchWithRotate: false,
 				touchPitch: false
@@ -210,11 +210,18 @@
 		}
 		made.touchZoomRotate.disableRotation();
 		made.keyboard.disableRotation();
-		// On a phone's full-screen map the attribution can wrap onto the scale, so it moves up top.
-		const scaleCorner = fill && phone.current ? 'top-left' : 'bottom-left';
-		made.addControl(new library.ScaleControl({ unit: 'nautical', maxWidth: 120 }), scaleCorner);
+		// The attribution sits at the top, where nothing else is laid over the map, and the scale
+		// at the bottom, lifted above any panel there.
+		made.addControl(
+			new library.AttributionControl({ compact: false, customAttribution: ATTRIBUTION }),
+			'top-left'
+		);
+		made.addControl(new library.ScaleControl({ unit: 'nautical', maxWidth: 120 }), 'bottom-left');
 		watch(made);
 		made.on('load', () => {
+			for (const corner of made.getContainer().querySelectorAll<HTMLElement>(MAP_CORNERS)) {
+				cornerCovers.push(covered.cover(corner));
+			}
 			maplibre = library;
 			baseStyle = style;
 			palette = colours;
@@ -304,7 +311,6 @@
 	{@attach covered.frame}
 	aria-label="Map of the aircraft tracks"
 	style:--map-inset-bottom="{inset.bottom ?? 0}px"
-	style:--map-inset-right="{inset.right ?? 0}px"
 	class={[
 		'theme-light relative overflow-hidden bg-ground',
 		fill
@@ -320,22 +326,14 @@
 			</p>
 		{:else}
 			<MapOverlay {map} aircraft={markers} {closest} covered={covered.all} />
-			<!-- The notes stay at the top, clear of the closest-approach label and the follow buttons. -->
+			<!-- Below the attribution, clear of the closest-approach label and the buttons. -->
 			<div
 				class={[
-					'pointer-events-none absolute right-3 left-3 flex flex-col items-start gap-1.5',
+					'pointer-events-none absolute top-14 right-3 left-3 flex flex-col items-start gap-1.5',
 					showInset && 'sm:right-[174px]',
-					fill ? 'top-15 sm:top-3 sm:right-[340px]' : 'top-3'
+					fill && 'sm:right-[440px]'
 				]}
 			>
-				<p
-					{@attach covered.cover}
-					class="m-0 hidden rounded-md bg-card/90 px-2 py-1 text-xs text-ink-soft sm:block"
-				>
-					Faint: still to fly · break: no data{edges.length > 0
-						? ' · ring: data starts or stops'
-						: ''}
-				</p>
 				{#if basemapMissing}
 					<p
 						{@attach covered.cover}
@@ -348,10 +346,13 @@
 			<div
 				{@attach covered.cover}
 				class={[
-					'absolute flex items-center gap-2 motion-safe:transition-[right] motion-safe:duration-200',
-					fill ? 'top-3' : 'bottom-8'
+					'absolute flex items-center gap-2 motion-safe:transition-[right,bottom] motion-safe:duration-200',
+					fill && !phone.current && 'top-3'
 				]}
 				style:right="{(inset.right ?? 0) + CONTROLS_MARGIN}px"
+				style:bottom={fill && !phone.current
+					? undefined
+					: `${String((inset.bottom ?? 0) + CONTROLS_MARGIN)}px`}
 			>
 				{@render leading?.()}
 				<ToggleGroup.Root
@@ -359,7 +360,7 @@
 					variant="outline"
 					size="sm"
 					aria-label="Keep an aircraft at the centre of the map"
-					class="bg-card shadow-md"
+					class="shadow-md"
 					value={followed ?? ''}
 					onValueChange={(value: string) => {
 						if (value === 'advisory' || value === 'threat') follow(value);
@@ -370,7 +371,10 @@
 						<ToggleGroup.Item
 							value={target}
 							aria-label="{FOLLOW_LABELS[target]} aircraft, {followedName(target)}"
-							class="h-9 px-3 text-sm whitespace-nowrap data-[state=on]:bg-selected data-[state=on]:text-selected-foreground"
+							class={[
+								'bg-card whitespace-nowrap data-[state=on]:bg-selected data-[state=on]:text-selected-foreground',
+								phone.current ? 'h-8 px-2.5 text-[13px]' : 'h-9 px-3 text-sm'
+							]}
 						>
 							{FOLLOW_LABELS[target]}
 						</ToggleGroup.Item>

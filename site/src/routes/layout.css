@@ -158,13 +158,19 @@
 }
 
 /*
- * The map's own controls and attribution stay clear of any panel laid over its
- * bottom or right side. Outside the base layer, so it outranks the map library's stylesheet.
+ * The map's scale stays clear of any panel laid over its bottom. Outside the base layer, so it outranks the map library's stylesheet.
  */
-.maplibregl-map .maplibregl-ctrl-bottom-left,
-.maplibregl-map .maplibregl-ctrl-bottom-right {
+.maplibregl-map .maplibregl-ctrl-bottom-left {
 	bottom: var(--map-inset-bottom, 0px);
 }
-.maplibregl-map .maplibregl-ctrl-bottom-right {
-	right: var(--map-inset-right, 0px);
+
+/* The map's attribution reads as a small label, matching the notes laid over the map. */
+.maplibregl-map .maplibregl-ctrl-attrib {
+	border-radius: 6px;
+	background: rgb(255 255 255 / 0.9);
+	font-size: 11px;
+	line-height: 1.4;
+}
+.maplibregl-map .maplibregl-ctrl-top-left .maplibregl-ctrl-attrib {
+	margin: 10px 0 0 10px;
 }

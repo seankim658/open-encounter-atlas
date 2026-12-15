@@ -15,6 +15,7 @@
 	import ReplayControls from '#lib/components/replay/ReplayControls.svelte';
 	import ReplayFullScreen from '#lib/components/replay/ReplayFullScreen.svelte';
 	import ReplayPhone from '#lib/components/replay/ReplayPhone.svelte';
+	import { MAP_BUTTON } from '#lib/components/replay/map-button.js';
 	import ReplayMap from '#lib/components/replay/ReplayMap.svelte';
 	import SourceSection from '#lib/components/replay/SourceSection.svelte';
 	import { longDate, shortDate } from '#lib/format.js';
@@ -157,11 +158,7 @@
 						>
 							{#snippet leading()}
 								{#if wide.current}
-									<Button
-										variant="outline"
-										class="h-9 bg-card px-3 text-sm shadow-md"
-										onclick={enterFullScreen}
-									>
+									<Button variant="outline" class="{MAP_BUTTON} px-3" onclick={enterFullScreen}>
 										<Maximize2 />Full screen
 									</Button>
 								{/if}
