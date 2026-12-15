@@ -21,18 +21,20 @@
 		dictionaryPath: string;
 	} = $props();
 
-	const downloads = $derived([
-		{ label: 'Day’s events (Parquet)', href: dataFileUrl(base, fileOfKind(entry, 'events').path) },
-		{
-			label: 'Day’s messages (Parquet)',
-			href: dataFileUrl(base, fileOfKind(entry, 'messages').path)
-		},
-		{ label: 'Day’s clips (Parquet)', href: dataFileUrl(base, fileOfKind(entry, 'clips').path) },
-		{
-			label: 'Day’s aircraft (Parquet)',
-			href: dataFileUrl(base, fileOfKind(entry, 'aircraft').path)
-		}
-	]);
+	const FILE_LABELS = {
+		events: 'Events',
+		messages: 'Messages',
+		clips: 'Clips',
+		aircraft: 'Aircraft'
+	};
+
+	const downloads = $derived(
+		(['events', 'messages', 'clips', 'aircraft'] as const).map((kind) => ({
+			kind,
+			label: FILE_LABELS[kind],
+			href: dataFileUrl(base, fileOfKind(entry, kind).path)
+		}))
+	);
 	const configUrl = $derived(dataFileUrl(base, detectionConfigPath(entry.config_sha256)));
 </script>
 
@@ -58,19 +60,25 @@
 			<dd class="font-mono break-all">{view.event.event_key}</dd>
 		</dl>
 	</div>
-	<div class="mt-4 flex flex-wrap gap-2">
-		{#each downloads as download (download.label)}
-			<Button href={download.href.href} rel="external" variant="outline" class="h-11 px-3 text-sm">
-				<Download />{download.label}
-			</Button>
-		{/each}
-		<Button
-			href={dataFileUrl(base, dictionaryPath).href}
-			rel="external"
-			variant="outline"
-			class="h-11 px-3 text-sm"
-		>
-			Data dictionary
-		</Button>
+	<div class="mt-4">
+		<p id="source-files" class="mb-2 text-[13px] text-muted-foreground">
+			This date’s files, in Parquet
+		</p>
+		<div class="flex flex-wrap items-center gap-2">
+			{#each downloads as download (download.kind)}
+				<Button
+					href={download.href.href}
+					rel="external"
+					variant="outline"
+					class="h-10 px-3 text-sm"
+					aria-label="Download this date’s {download.label.toLowerCase()} file, Parquet"
+				>
+					<Download />{download.label}
+				</Button>
+			{/each}
+			<a href={dataFileUrl(base, dictionaryPath).href} rel="external" class="ml-1 text-sm">
+				Data dictionary
+			</a>
+		</div>
 	</div>
 </section>
