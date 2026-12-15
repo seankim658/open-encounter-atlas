@@ -18,6 +18,7 @@
 	import ReplayDock from './ReplayDock.svelte';
 	import ReplayMap from './ReplayMap.svelte';
 	import SourceSection from './SourceSection.svelte';
+	import { holdPageStill } from './page-scroll.svelte';
 
 	let {
 		replay,
@@ -51,15 +52,7 @@
 	let altitude = $state(true);
 	let dockHeight = $state(0);
 
-	// The page under the view would otherwise still scroll behind it.
-	$effect(() => {
-		const root = document.documentElement;
-		const before = root.style.overflow;
-		root.style.overflow = 'hidden';
-		return () => {
-			root.style.overflow = before;
-		};
-	});
+	holdPageStill();
 
 	function onKeydown(keyboard: KeyboardEvent): void {
 		if (keyboard.key === 'Escape' && !keyboard.defaultPrevented) onexit();

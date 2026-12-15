@@ -312,8 +312,9 @@
 			<!-- The notes stay at the top, clear of the closest-approach label and the follow buttons. -->
 			<div
 				class={[
-					'pointer-events-none absolute top-3 right-3 left-3 flex flex-col items-start gap-1.5',
-					showInset ? 'sm:right-[174px]' : fill && 'sm:right-[340px]'
+					'pointer-events-none absolute right-3 left-3 flex flex-col items-start gap-1.5',
+					showInset && 'sm:right-[174px]',
+					fill ? 'top-15 sm:top-3 sm:right-[340px]' : 'top-3'
 				]}
 			>
 				<p

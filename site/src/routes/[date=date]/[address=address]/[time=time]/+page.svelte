@@ -15,6 +15,7 @@
 	import EventHeading from '#lib/components/replay/EventHeading.svelte';
 	import ReplayControls from '#lib/components/replay/ReplayControls.svelte';
 	import ReplayFullScreen from '#lib/components/replay/ReplayFullScreen.svelte';
+	import ReplayPhone from '#lib/components/replay/ReplayPhone.svelte';
 	import ReplayMap from '#lib/components/replay/ReplayMap.svelte';
 	import SourceSection from '#lib/components/replay/SourceSection.svelte';
 	import { longDate, shortDate } from '#lib/format.js';
@@ -63,7 +64,8 @@
 		const current = playback;
 		return () => current?.destroy();
 	});
-	// Full screen is part of the page address, so it can be linked to and going back closes it.
+	// A phone always shows the map filling the screen. On a wider screen full screen is part of
+	// the page address, so it can be linked to and going back closes it.
 	const FULL_SCREEN_PARAM = 'map';
 	const FULL_SCREEN_VALUE = 'full';
 	const wide = new MediaQuery('min-width: 640px');
@@ -116,7 +118,20 @@
 	{/if}
 {/snippet}
 
-{#if fullScreen && replay.status === 'ok' && playback}
+{#if !wide.current && replay.status === 'ok' && playback}
+	<ReplayPhone
+		replay={playback}
+		view={replay.view}
+		{tracks}
+		{edges}
+		config={replay.config}
+		{records}
+		{histories}
+		entry={replay.entry}
+		base={data.base}
+		dictionaryPath={replay.dictionaryPath}
+	/>
+{:else if fullScreen && replay.status === 'ok' && playback}
 	<ReplayFullScreen
 		replay={playback}
 		view={replay.view}
