@@ -12,7 +12,7 @@
 	<h1 class="font-serif text-3xl font-semibold">
 		{page.status === 404 ? 'Not found' : 'This page cannot be shown'}
 	</h1>
-	<p class="mt-3 max-w-[64ch] text-[17px] leading-relaxed text-[#2e3540]">
+	<p class="mt-3 max-w-[64ch] text-[17px] leading-relaxed text-prose">
 		{page.error?.message}
 	</p>
 	<p class="mt-4"><a href={resolve('/')}>Go to the latest date</a></p>

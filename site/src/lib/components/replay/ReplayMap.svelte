@@ -272,7 +272,7 @@
 <section
 	data-map-frame
 	aria-label="Map of the aircraft tracks"
-	class="relative h-[clamp(260px,calc(100dvh-480px),380px)] overflow-hidden rounded-lg border border-border bg-ground sm:h-[clamp(320px,calc(100dvh-340px),640px)]"
+	class="theme-light relative h-[clamp(260px,calc(100dvh-480px),380px)] overflow-hidden rounded-lg border border-border bg-ground sm:h-[clamp(320px,calc(100dvh-340px),640px)]"
 >
 	{#if problem === null}
 		<div bind:this={container} class="size-full"></div>
@@ -320,7 +320,7 @@
 					<ToggleGroup.Item
 						value={target}
 						aria-label="{FOLLOW_LABELS[target]} aircraft, {followedName(target)}"
-						class="h-9 px-3 text-sm whitespace-nowrap data-[state=on]:bg-foreground data-[state=on]:text-background"
+						class="h-9 px-3 text-sm whitespace-nowrap data-[state=on]:bg-selected data-[state=on]:text-selected-foreground"
 					>
 						{FOLLOW_LABELS[target]}
 					</ToggleGroup.Item>

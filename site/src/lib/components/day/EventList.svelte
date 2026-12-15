@@ -68,7 +68,7 @@
 	}
 
 	const toggleItem =
-		'h-10 px-3 text-sm whitespace-nowrap data-[state=on]:bg-foreground data-[state=on]:text-background';
+		'h-10 px-3 text-sm whitespace-nowrap data-[state=on]:bg-selected data-[state=on]:text-selected-foreground';
 	const control =
 		'h-10 rounded-md border border-input bg-card px-3 text-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none';
 </script>
@@ -255,7 +255,7 @@
 								class={[
 									'align-top',
 									index === 0 ? 'border-t border-rule' : 'border-t border-dashed border-border',
-									item.kind === 'encounter' && 'bg-[#fbfaf7]'
+									item.kind === 'encounter' && 'bg-row-tint'
 								]}
 							>
 								<td class="py-3 pr-3 pl-2 font-mono text-[13px]">{summary.time}</td>

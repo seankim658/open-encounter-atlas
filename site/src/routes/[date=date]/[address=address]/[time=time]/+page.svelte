@@ -114,7 +114,7 @@
 		/>
 	{:else}
 		<h1 class="font-serif text-3xl font-semibold">No data for {longDate(data.date)}</h1>
-		<p class="mt-3 max-w-[64ch] text-[17px] leading-relaxed text-[#2e3540]">
+		<p class="mt-3 max-w-[64ch] text-[17px] leading-relaxed text-prose">
 			{#if replay.entry.source_status === 'missing'}
 				adsb.lol published no usable archive for this date, so there is no data for it. That is not
 				the same as a day without advisories.

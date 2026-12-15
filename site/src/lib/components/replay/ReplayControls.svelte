@@ -174,7 +174,7 @@
 	}
 
 	const toggleItem =
-		'h-10 min-w-12 px-3 text-sm data-[state=on]:bg-foreground data-[state=on]:text-background';
+		'h-10 min-w-12 px-3 text-sm data-[state=on]:bg-selected data-[state=on]:text-selected-foreground';
 </script>
 
 <section

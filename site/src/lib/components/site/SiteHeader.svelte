@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import ThemeToggle from './ThemeToggle.svelte';
 </script>
 
 <header
@@ -16,4 +17,5 @@
 		</svg>
 		Open Encounter Atlas
 	</a>
+	<ThemeToggle />
 </header>
