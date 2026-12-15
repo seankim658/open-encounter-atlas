@@ -119,7 +119,7 @@
 						{tick.label}
 					</text>
 				{/each}
-				{#each timeTicks(shown) as tick (tick.value)}
+				{#each timeTicks(shown, plotWidth) as tick (tick.value)}
 					<text
 						x={x(tick.value)}
 						y={PLOT_HEIGHT + 17}

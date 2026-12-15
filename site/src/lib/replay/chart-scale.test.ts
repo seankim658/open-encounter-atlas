@@ -4,9 +4,11 @@ import {
 	altitudeTicks,
 	extentsOverlap,
 	labelExtent,
+	placeLabels,
 	linear,
 	runsPath,
-	timeTicks
+	timeTicks,
+	type LabelRequest
 } from './chart-scale';
 import type { TrackPoint } from './track';
 
@@ -50,15 +52,24 @@ describe('altitudeTicks', () => {
 });
 
 describe('timeTicks', () => {
-	it('ticks on whole 30 s in a short window', () => {
-		expect(timeTicks({ start: T0 + 5000, end: T0 + 70_000 }).map((tick) => tick.label)).toEqual([
-			'01:58:30',
-			'01:59:00'
+	it('ticks on whole 30 s when the chart is wide', () => {
+		expect(
+			timeTicks({ start: T0 + 5000, end: T0 + 70_000 }, 800).map((tick) => tick.label)
+		).toEqual(['01:58:30', '01:59:00']);
+	});
+
+	it('spaces the ticks out on a narrow chart so their labels keep apart', () => {
+		expect(timeTicks(WINDOW, 280).map((tick) => tick.label)).toEqual([
+			'01:58:00',
+			'01:59:00',
+			'02:00:00',
+			'02:01:00',
+			'02:02:00'
 		]);
 	});
 
 	it('ticks on whole minutes in a long window', () => {
-		expect(timeTicks({ start: T0, end: T0 + 600_000 }).map((tick) => tick.label)).toEqual([
+		expect(timeTicks({ start: T0, end: T0 + 600_000 }, 400).map((tick) => tick.label)).toEqual([
 			'01:58:00',
 			'02:00:00',
 			'02:02:00',
@@ -96,5 +107,54 @@ describe('labelExtent and extentsOverlap', () => {
 	it('finds labels that touch or overlap, with room to spare', () => {
 		expect(extentsOverlap([0, 50], [52, 90])).toBe(true);
 		expect(extentsOverlap([0, 50], [60, 90])).toBe(false);
+	});
+});
+
+describe('placeLabels', () => {
+	const BOUNDS: [number, number] = [0, 400];
+	const advisory = (x: number, text: string, anchor: 'start' | 'end'): LabelRequest => ({
+		x,
+		text,
+		charWidth: 6,
+		options: [
+			{ row: 0, anchor },
+			{ row: 0, anchor: anchor === 'start' ? 'end' : 'start' },
+			{ row: 1, anchor },
+			{ row: 1, anchor: anchor === 'start' ? 'end' : 'start' }
+		]
+	});
+
+	it('gives each label its first choice when nothing is in the way', () => {
+		const placed = placeLabels(
+			[advisory(100, 'First advisory', 'end'), advisory(300, 'Clear', 'start')],
+			BOUNDS
+		);
+
+		expect(placed).toEqual([
+			{ x: 96, row: 0, anchor: 'end' },
+			{ x: 304, row: 0, anchor: 'start' }
+		]);
+	});
+
+	it('moves a label that would cover an earlier one to its next choice', () => {
+		const placed = placeLabels(
+			[advisory(200, 'First advisory', 'start'), advisory(210, 'Clear of Conflict', 'start')],
+			BOUNDS
+		);
+
+		expect(placed[0]).toEqual({ x: 204, row: 0, anchor: 'start' });
+		expect(placed[1]?.row).toBe(1);
+	});
+
+	it('keeps labels inside the bounds', () => {
+		const placed = placeLabels([advisory(390, 'Clear of Conflict', 'start')], BOUNDS);
+
+		expect(placed).toEqual([{ x: 386, row: 0, anchor: 'end' }]);
+	});
+
+	it('leaves out a label with no room anywhere', () => {
+		const crowded = [100, 102, 104, 106, 108].map((x) => advisory(x, 'Clear of Conflict', 'start'));
+
+		expect(placeLabels(crowded, BOUNDS).at(-1)).toBeUndefined();
 	});
 });

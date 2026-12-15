@@ -12,6 +12,11 @@ export interface Tick {
 	label: string;
 }
 
+export type Anchor = 'start' | 'middle' | 'end';
+
+/** Average glyph widths at 11 px, for placing labels without measuring them. */
+export const CHAR_WIDTH = { sans: 6, mono: 6.7 } as const;
+
 /** A linear map from a domain of values onto a range of drawing units. */
 export function linear(
 	domain: [number, number],
@@ -63,9 +68,30 @@ export function altitudeTicks([low, high]: [number, number]): Tick[] {
 	return ticks;
 }
 
-/** Return UTC time ticks on whole 30 s, or whole 2 min over a window of more than 5 min. */
-export function timeTicks(window: Span): Tick[] {
-	const step = window.end - window.start > 300_000 ? 120_000 : 30_000;
+/** Steps between time ticks, from the finest to the coarsest. */
+const COARSEST_STEP_MS = 3_600_000;
+const TIME_STEPS_MS = [
+	30_000,
+	60_000,
+	120_000,
+	300_000,
+	600_000,
+	900_000,
+	1_800_000,
+	COARSEST_STEP_MS
+];
+
+/** Room an HH:MM:SS tick label needs, with space either side. */
+const TIME_TICK_SPACING = 8 * CHAR_WIDTH.mono + 16;
+
+/**
+ * Return UTC time ticks for WINDOW drawn across WIDTH units, on the finest
+ * whole step whose labels keep clear of each other.
+ */
+export function timeTicks(window: Span, width: number): Tick[] {
+	const span = window.end - window.start;
+	const step =
+		TIME_STEPS_MS.find((each) => (each / span) * width >= TIME_TICK_SPACING) ?? COARSEST_STEP_MS;
 	const ticks: Tick[] = [];
 	for (let value = Math.ceil(window.start / step) * step; value <= window.end; value += step) {
 		ticks.push({ value, label: utcClock(value) });
@@ -98,11 +124,6 @@ function round(value: number): number {
 	return Math.round(value * 10) / 10;
 }
 
-export type Anchor = 'start' | 'middle' | 'end';
-
-/** Average glyph widths at 11 px, for placing labels without measuring them. */
-export const CHAR_WIDTH = { sans: 6, mono: 6.7 } as const;
-
 /** Return the horizontal extent of TEXT drawn at X with ANCHOR, as [left, right]. */
 export function labelExtent(
 	x: number,
@@ -119,4 +140,54 @@ export function labelExtent(
 /** Whether two extents overlap, with GAP units of space required between them. */
 export function extentsOverlap(a: [number, number], b: [number, number], gap = 4): boolean {
 	return a[0] < b[1] + gap && b[0] < a[1] + gap;
+}
+
+/** Space between a label and the mark it names, unless the label is centred on it. */
+const LABEL_OFFSET = 4;
+
+/** A label to place, with the rows and anchors it may take in order of preference. */
+export interface LabelRequest {
+	x: number;
+	text: string;
+	charWidth: number;
+	options: readonly { row: number; anchor: Anchor }[];
+}
+
+export interface PlacedLabel {
+	x: number;
+	row: number;
+	anchor: Anchor;
+}
+
+/**
+ * Place each label at its first option that stays inside BOUNDS and clears
+ * every label placed before it in the same row. Earlier requests win, and a
+ * label with no such option is left out as undefined.
+ */
+export function placeLabels(
+	requests: readonly LabelRequest[],
+	bounds: [number, number]
+): (PlacedLabel | undefined)[] {
+	const taken: { row: number; extent: [number, number] }[] = [];
+	return requests.map((request) => {
+		for (const { row, anchor } of request.options) {
+			const x = request.x + anchorOffset(anchor);
+			const extent = labelExtent(x, request.text, anchor, request.charWidth);
+			const inside = extent[0] >= bounds[0] && extent[1] <= bounds[1];
+			const clear = taken.every(
+				(other) => other.row !== row || !extentsOverlap(other.extent, extent)
+			);
+			if (inside && clear) {
+				taken.push({ row, extent });
+				return { x, row, anchor };
+			}
+		}
+		return undefined;
+	});
+}
+
+function anchorOffset(anchor: Anchor): number {
+	if (anchor === 'start') return LABEL_OFFSET;
+	if (anchor === 'end') return -LABEL_OFFSET;
+	return 0;
 }

@@ -12,7 +12,9 @@
 		extentsOverlap,
 		labelExtent,
 		linear,
-		type Anchor
+		placeLabels,
+		type Anchor,
+		type LabelRequest
 	} from '#lib/replay/chart-scale.js';
 	import { nameOf, type EventView } from '#lib/replay/event-view.js';
 	import { apartAt, latestAdvisory, measuredThreat } from '#lib/replay/readouts.js';
@@ -24,6 +26,7 @@
 		markNear,
 		relativeLabel,
 		SPEEDS,
+		type Jump,
 		type Mark
 	} from '#lib/replay/timeline.js';
 	import type { Track } from '#lib/replay/track.js';
@@ -45,6 +48,9 @@
 	const TRACK_Y = 44;
 	const LABELS_UP_TO_MS = 300_000;
 	const HOVER_DISTANCE = 6;
+	// The advisories' labels take the upper row first, beside the window's end times.
+	const UPPER_ROW_Y = 74;
+	const LOWER_ROW_Y = 88;
 
 	// The drawings are as wide as the page gives them, so their text keeps its size on a phone.
 	let width = $state(860);
@@ -59,24 +65,28 @@
 	const marks = $derived(replay.marks.filter((mark) => inWindow(mark.time)));
 	const jumps = $derived(jumpsOf(view));
 	const labelled = $derived(shown.end - shown.start <= LABELS_UP_TO_MS);
-	// The jump labels name the marks, so the window's end times give way to them.
-	const jumpLabels = $derived(
-		labelled
-			? jumps
-					.filter((jump) => inWindow(jump.time))
-					.map((jump, index) => {
-						const closest = jump.kind === 'closest';
-						const anchor: Anchor = closest ? 'middle' : index === 0 ? 'end' : 'start';
-						const labelX = x(jump.time) + (closest ? 0 : index === 0 ? -4 : 4);
-						return { jump, anchor, x: labelX, y: closest ? 88 : 74 };
-					})
-			: []
-	);
+	// The jump labels name the marks. The closest approach's sits below the
+	// advisories', and the window's end times give way to all of them.
+	const jumpLabels = $derived.by(() => {
+		if (!labelled) return [];
+		const visible = jumps.filter((jump) => inWindow(jump.time));
+		const ordered = [
+			...visible.filter((jump) => jump.kind === 'closest'),
+			...visible.filter((jump) => jump.kind !== 'closest')
+		];
+		const placed = placeLabels(ordered.map(labelRequest), [0, width]);
+		return ordered.flatMap((jump, index) => {
+			const place = placed[index];
+			return place === undefined
+				? []
+				: [{ jump, ...place, y: place.row === 0 ? UPPER_ROW_Y : LOWER_ROW_Y }];
+		});
+	});
 	const startLabel = $derived(utcClock(shown.start));
 	const endLabel = $derived(utcClock(shown.end));
 	const rowExtents = $derived(
 		jumpLabels
-			.filter((label) => label.y === 74)
+			.filter((label) => label.row === 0)
 			.map((label) => labelExtent(label.x, label.jump.label, label.anchor, CHAR_WIDTH.sans))
 	);
 	const showStart = $derived(
@@ -132,6 +142,30 @@
 	// between marks, so a click on a hovered mark moves to the mark itself.
 	function onClick(): void {
 		if (hovered !== undefined) replay.seek(hovered.time);
+	}
+
+	// The first advisory's label reaches back from its mark and the others reach
+	// forward, so labels of close marks part rather than collide.
+	function labelRequest(jump: Jump, index: number, ordered: readonly Jump[]): LabelRequest {
+		const options: { row: number; anchor: Anchor }[] =
+			jump.kind === 'closest'
+				? [
+						{ row: 1, anchor: 'middle' },
+						{ row: 1, anchor: 'end' },
+						{ row: 1, anchor: 'start' }
+					]
+				: advisoryOptions(ordered.findIndex((each) => each.kind !== 'closest') === index);
+		return { x: x(jump.time), text: jump.label, charWidth: CHAR_WIDTH.sans, options };
+	}
+
+	function advisoryOptions(first: boolean): { row: number; anchor: Anchor }[] {
+		const [near, far]: [Anchor, Anchor] = first ? ['end', 'start'] : ['start', 'end'];
+		return [
+			{ row: 0, anchor: near },
+			{ row: 0, anchor: far },
+			{ row: 1, anchor: near },
+			{ row: 1, anchor: far }
+		];
 	}
 
 	function aircraftName(address: string): string {
@@ -284,12 +318,14 @@
 				</text>
 			{/each}
 			{#if showStart}
-				<text x={PAD} y="74" class="fill-muted-foreground font-mono text-[11px]">{startLabel}</text>
+				<text x={PAD} y={UPPER_ROW_Y} class="fill-muted-foreground font-mono text-[11px]">
+					{startLabel}
+				</text>
 			{/if}
 			{#if showEnd}
 				<text
 					x={width - PAD}
-					y="74"
+					y={UPPER_ROW_Y}
 					text-anchor="end"
 					class="fill-muted-foreground font-mono text-[11px]"
 				>
