@@ -153,17 +153,18 @@ describe('closestApproachLabel', () => {
 
 	it('goes below the middle of the line when nothing is there', () => {
 		expect(closestApproachLabel(flat, size, [], 16)).toEqual({
-			left: 70,
-			top: 216,
-			right: 190,
-			bottom: 246
+			box: { left: 70, top: 216, right: 190, bottom: 246 },
+			place: 0
 		});
 	});
 
 	it('goes above when something sits below the line', () => {
 		const below = { left: 120, top: 210, right: 140, bottom: 240 };
 
-		expect(closestApproachLabel(flat, size, [below], 16)).toMatchObject({ top: 154, bottom: 184 });
+		expect(closestApproachLabel(flat, size, [below], 16).box).toMatchObject({
+			top: 154,
+			bottom: 184
+		});
 	});
 
 	it('steps further out when both nearest places are taken', () => {
@@ -172,7 +173,7 @@ describe('closestApproachLabel', () => {
 			{ left: 0, top: 160, right: 300, bottom: 190 }
 		];
 
-		expect(closestApproachLabel(flat, size, near, 16)).toMatchObject({ top: 248 });
+		expect(closestApproachLabel(flat, size, near, 16).box).toMatchObject({ top: 248 });
 	});
 
 	it('clears aircraft labels when the two aircraft are almost on top of each other', () => {
@@ -185,16 +186,28 @@ describe('closestApproachLabel', () => {
 			{ left: 410, top: 262, right: 500, bottom: 295 }
 		];
 
-		const box = closestApproachLabel(ends, size, labels, 16);
+		const { box } = closestApproachLabel(ends, size, labels, 16);
 
 		expect(box.top).toBeGreaterThan(301);
+	});
+
+	it('stays where it was while that place is clear, even when a nearer one is', () => {
+		const choice = closestApproachLabel(flat, size, [], 16, 1);
+
+		expect(choice).toMatchObject({ place: 1, box: { top: 154 } });
+	});
+
+	it('leaves the place it was in once something covers it', () => {
+		const above = { left: 120, top: 150, right: 140, bottom: 180 };
+
+		expect(closestApproachLabel(flat, size, [above], 16, 1).place).toBe(0);
 	});
 
 	it('takes the place overlapping least when none is clear', () => {
 		const everywhere = { left: 0, top: 0, right: 1000, bottom: 1000 };
 		const lessBelow = { left: 0, top: 216, right: 1000, bottom: 230 };
 
-		const box = closestApproachLabel(flat, size, [everywhere, lessBelow], 16);
+		const { box } = closestApproachLabel(flat, size, [everywhere, lessBelow], 16);
 
 		expect(box.top).toBeLessThan(200);
 	});

@@ -57,6 +57,9 @@
 			side: each.aircraft.role === 'advisory' ? -1 : 1
 		}))
 	);
+	// The place the label last took, so it stays there while that place stays clear. A plain
+	// variable, not state: reading it must not make the label depend on itself.
+	let closestPlace: number | undefined;
 	const closestLabel = $derived.by(() => {
 		if (closest === null) return null;
 		const [first, second] = closest.line.map(project);
@@ -68,12 +71,14 @@
 			),
 			height: CLOSEST_HEIGHT
 		};
-		const box = closestApproachLabel(
+		const { box, place } = closestApproachLabel(
 			[first, second],
 			size,
 			placed.flatMap(aircraftBoxes),
-			LABEL_GAP
+			LABEL_GAP,
+			closestPlace
 		);
+		closestPlace = place;
 		return { x: (box.left + box.right) / 2, y: box.top };
 	});
 

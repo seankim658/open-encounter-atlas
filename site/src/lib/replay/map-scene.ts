@@ -110,19 +110,28 @@ export interface Box {
 /** How many gaps out from the line the closest approach label may go, below or above. */
 const LABEL_STEPS = 3;
 
+export interface LabelChoice {
+	box: Box;
+	/** Which of the places tried the label took, to keep it there while it stays clear. */
+	place: number;
+}
+
 /**
  * Place the closest approach label, WIDTH by HEIGHT pixels, centred across
- * the middle of the line between ENDS. It goes GAP pixels below the middle,
- * or above it, then twice and three times as far, at the first place that
- * overlaps nothing in OBSTACLES, such as the aircraft and their labels. With
- * no clear place it takes the one that overlaps them least.
+ * the middle of the line between ENDS. It stays at the place it took before,
+ * KEEP, while nothing in OBSTACLES, such as the aircraft and their labels,
+ * covers it there, so it does not hop as the aircraft move. Otherwise it goes
+ * GAP pixels below the middle, or above it, then twice and three times as
+ * far, at the first place that overlaps nothing. With no clear place it takes
+ * the one that overlaps them least.
  */
 export function closestApproachLabel(
 	ends: readonly [ScreenPoint, ScreenPoint],
 	size: { width: number; height: number },
 	obstacles: readonly Box[],
-	gap: number
-): Box {
+	gap: number,
+	keep?: number
+): LabelChoice {
 	const [first, second] = ends;
 	const middle = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
 	const left = middle.x - size.width / 2;
@@ -133,17 +142,19 @@ export function closestApproachLabel(
 		candidates.push({ left, top: below, right: left + size.width, bottom: below + size.height });
 		candidates.push({ left, top: above, right: left + size.width, bottom: above + size.height });
 	}
-	let best = candidates[0] as Box;
-	let bestOverlap = Infinity;
-	for (const candidate of candidates) {
-		const overlap = obstacles.reduce((total, box) => total + overlapArea(candidate, box), 0);
-		if (overlap === 0) return candidate;
-		if (overlap < bestOverlap) {
-			best = candidate;
-			bestOverlap = overlap;
-		}
-	}
-	return best;
+	const overlaps = candidates.map((candidate) =>
+		obstacles.reduce((total, box) => total + overlapArea(candidate, box), 0)
+	);
+	const clear = overlaps.indexOf(0);
+	const place =
+		keep !== undefined && overlaps[keep] === 0
+			? keep
+			: clear !== -1
+				? clear
+				: overlaps.indexOf(Math.min(...overlaps));
+	const box = candidates[place];
+	if (box === undefined) throw new RangeError(`the label has no place ${String(place)}`);
+	return { box, place };
 }
 
 function overlapArea(a: Box, b: Box): number {
