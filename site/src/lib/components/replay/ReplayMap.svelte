@@ -196,7 +196,9 @@
 					compact: false,
 					customAttribution: 'Data: adsb.lol contributors, ODbL'
 				},
-				cooperativeGestures: true,
+				// In a page that scrolls, the wheel and one finger scroll past the map. Filling the
+				// view, the map has nothing to scroll past, so they zoom and pan it.
+				cooperativeGestures: !fill,
 				dragRotate: false,
 				pitchWithRotate: false,
 				touchPitch: false
