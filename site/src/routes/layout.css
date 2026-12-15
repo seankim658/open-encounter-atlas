@@ -93,6 +93,11 @@
 	html {
 		@apply font-sans;
 	}
+	/* Tailwind gives buttons the default arrow, but every button on the site acts on a click. */
+	button:not(:disabled),
+	[role='button']:not([aria-disabled='true']) {
+		cursor: pointer;
+	}
 	/* Text links only: components such as buttons set their own colours. */
 	a:not([data-slot]) {
 		@apply text-primary hover:text-foreground;
