@@ -394,7 +394,7 @@
 				variant="outline"
 				class="h-9 rounded-full px-2.5 text-[13px] font-normal"
 				onclick={() => {
-					replay.seek(jump.time);
+					replay.jump(jump.time);
 				}}
 			>
 				{#if jump.kind === 'closest'}

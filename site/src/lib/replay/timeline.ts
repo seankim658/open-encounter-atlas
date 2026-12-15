@@ -63,43 +63,18 @@ export function focusCentre(view: EventView): number {
 	return view.event.cpa_utc ?? view.event.start_utc;
 }
 
-/** How far in from an edge the moment lands when the window moves to follow it: a tenth of it. */
-const FOLLOW_MARGIN_MS = FOCUS_HALF_WIDTH_MS / 5;
-
 /**
- * Return the stretch of CLIP the scrubber first spans at NOW. The whole clip,
- * or four minutes about CENTRE. When NOW lies outside those four minutes, the
- * window starts a little before NOW instead, so playing runs forward into it.
+ * Return the stretch of CLIP the scrubber spans in MODE: the whole clip, or
+ * four minutes about CENTRE, moved as little as needed to lie inside the clip.
+ * A clip shorter than four minutes is spanned whole in either mode.
  */
-export function initialWindow(now: number, mode: RangeMode, clip: Span, centre: number): Span {
-	if (mode === 'clip' || clip.end - clip.start <= 2 * FOCUS_HALF_WIDTH_MS) {
+export function windowFor(mode: RangeMode, clip: Span, centre: number): Span {
+	const width = 2 * FOCUS_HALF_WIDTH_MS;
+	if (mode === 'clip' || clip.end - clip.start <= width) {
 		return { ...clip };
 	}
-	const about = within(clip, centre - FOCUS_HALF_WIDTH_MS);
-	return now >= about.start && now <= about.end ? about : within(clip, now - FOLLOW_MARGIN_MS);
-}
-
-/**
- * Return the stretch of CLIP the scrubber spans once the moment is NOW,
- * starting from CURRENT. The window stays where it is while NOW lies inside
- * it, so dragging the thumb moves the thumb and never the timeline. When NOW
- * leaves it, the window moves to put NOW a little in from the edge it
- * crossed, so playing pages through the clip instead of sliding under a
- * fixed thumb. The window never reaches past the clip.
- */
-export function followWindow(current: Span, now: number, clip: Span): Span {
-	if (now >= current.start && now <= current.end) {
-		return current;
-	}
-	const width = current.end - current.start;
-	const start = now > current.end ? now - FOLLOW_MARGIN_MS : now - width + FOLLOW_MARGIN_MS;
-	return within(clip, start, width);
-}
-
-/** Return the window of WIDTH from START, moved as little as needed to lie inside CLIP. */
-function within(clip: Span, start: number, width = 2 * FOCUS_HALF_WIDTH_MS): Span {
-	const clamped = Math.min(Math.max(start, clip.start), clip.end - width);
-	return { start: clamped, end: clamped + width };
+	const start = Math.min(Math.max(centre - FOCUS_HALF_WIDTH_MS, clip.start), clip.end - width);
+	return { start, end: start + width };
 }
 
 /** Return the replay's advisory messages as marks, in time order. */

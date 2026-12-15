@@ -49,18 +49,28 @@ describe('ReplayState', () => {
 		expect(state.now).toBe(T0 + 400);
 	});
 
-	it('stops at the end of the clip, and starts again from the beginning', () => {
+	it('stops at the end of the four-minute window, and starts again from its beginning', () => {
+		const state = replay(T0 + 119_900);
+		state.play();
+		frame(0);
+		frame(1000);
+
+		expect([state.now, state.playing]).toEqual([T0 + 120_000, false]);
+		state.play();
+		expect(state.now).toBe(T0 - 120_000);
+	});
+
+	it('stops at the end of the whole clip in that view', () => {
 		const state = replay(CLIP.end - 100);
+		state.mode = 'clip';
 		state.play();
 		frame(0);
 		frame(1000);
 
 		expect([state.now, state.playing]).toEqual([CLIP.end, false]);
-		state.play();
-		expect(state.now).toBe(CLIP.start);
 	});
 
-	it('steps, jumps between marks and goes to either end from the keyboard', () => {
+	it('steps, jumps between marks and goes to either end of the window from the keyboard', () => {
 		const state = replay(T0 + 5000);
 
 		state.apply({ kind: 'step', seconds: -10 });
@@ -68,35 +78,53 @@ describe('ReplayState', () => {
 		state.apply({ kind: 'mark', direction: 1 });
 		expect(state.now).toBe(T0);
 		state.apply({ kind: 'edge', edge: 'end' });
-		expect(state.now).toBe(CLIP.end);
+		expect(state.now).toBe(T0 + 120_000);
 	});
 
-	it('never seeks outside the clip', () => {
+	it('keeps a drag or step inside the window, which never moves', () => {
+		const state = replay();
+		const before = state.window;
+
+		state.seek(T0 + 200_000);
+		expect(state.now).toBe(T0 + 120_000);
+		state.apply({ kind: 'step', seconds: 10 });
+		expect(state.now).toBe(T0 + 120_000);
+		expect([state.window, state.mode]).toEqual([before, 'focus']);
+	});
+
+	it('widens to the whole clip to jump outside the window', () => {
 		const state = replay();
 
-		state.seek(CLIP.start - 60_000);
+		state.jump(T0 - 200_000);
 
-		expect(state.now).toBe(CLIP.start);
+		expect([state.now, state.mode, state.window]).toEqual([T0 - 200_000, 'clip', CLIP]);
 	});
 
-	it('keeps its window while the moment moves inside it', () => {
-		const state = new ReplayState(CLIP, [], { start: T0, centre: T0 });
-		const before = state.window;
+	it('keeps the four-minute view for a jump inside it', () => {
+		const state = replay();
 
-		state.seek(T0 + 100_000);
-		state.seek(T0 - 100_000);
+		state.jump(T0 + 60_000);
 
-		expect(state.window).toEqual(before);
+		expect([state.now, state.mode]).toEqual([T0 + 60_000, 'focus']);
 	});
 
-	it('starts with a window that shows the start, even far from the centre', () => {
-		const state = new ReplayState(CLIP, [], { start: T0, centre: T0 + 200_000 });
+	it('opens on the whole clip when it starts outside the four minutes', () => {
+		const state = new ReplayState(CLIP, [], { start: T0 - 200_000, centre: T0 + 100_000 });
 
-		expect(state.window.start).toBeLessThanOrEqual(T0);
-		expect(state.window.end).toBeGreaterThanOrEqual(T0);
-		const before = state.window;
-		state.seek(T0 + 10_000);
-		expect(state.window).toEqual(before);
+		expect([state.mode, state.window, state.now]).toEqual(['clip', CLIP, T0 - 200_000]);
+	});
+
+	it('brings the moment back inside the window on returning to the four-minute view', () => {
+		const state = replay();
+		state.mode = 'clip';
+		state.seek(CLIP.start);
+
+		state.mode = 'focus';
+
+		expect([state.now, state.window]).toEqual([
+			T0 - 120_000,
+			{ start: T0 - 120_000, end: T0 + 120_000 }
+		]);
 	});
 
 	it('spans the window about its centre, or the whole clip', () => {

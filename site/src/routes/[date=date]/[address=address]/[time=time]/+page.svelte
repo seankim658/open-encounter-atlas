@@ -98,7 +98,7 @@
 					view={replay.view}
 					onjump={playback
 						? (time: number) => {
-								playback.seek(time);
+								playback.jump(time);
 							}
 						: undefined}
 				/>

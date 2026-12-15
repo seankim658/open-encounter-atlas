@@ -2,14 +2,18 @@
  * The state of one replay: the moment it shows, whether it plays, how fast,
  * and how much of the clip the scrubber spans. Every part of the page reads
  * the same state, so the scrubber, chart and readouts always agree.
+ *
+ * The scrubber spans a fixed window: four minutes about the closest approach,
+ * or the whole clip. The moment stays inside it, so playing stops at its end
+ * and dragging never moves it. Jumping to a moment outside the four minutes
+ * widens the window to the whole clip.
  */
 
 import {
 	adjacentMark,
 	advance,
 	clamp,
-	followWindow,
-	initialWindow,
+	windowFor,
 	type KeyAction,
 	type Mark,
 	type RangeMode,
@@ -29,13 +33,19 @@ export class ReplayState {
 	#frame: number | undefined;
 	#lastFrameAt: number | undefined;
 
-	/** Replay CLIP from START, with MARKS to step between and the default window about CENTRE. */
+	/**
+	 * Replay CLIP from START, with MARKS to step between and the four-minute
+	 * window about CENTRE, or the whole clip when START lies outside it.
+	 */
 	constructor(clip: Span, marks: readonly Mark[], options: { start: number; centre: number }) {
 		this.clip = clip;
 		this.marks = marks;
 		this.#centre = options.centre;
-		this.#now = clamp(options.start, clip);
-		this.#window = initialWindow(this.#now, this.#mode, clip, this.#centre);
+		const start = clamp(options.start, clip);
+		const focus = windowFor('focus', clip, options.centre);
+		this.#mode = start >= focus.start && start <= focus.end ? 'focus' : 'clip';
+		this.#window = windowFor(this.#mode, clip, options.centre);
+		this.#now = start;
 		this.#frame = undefined;
 		this.#lastFrameAt = undefined;
 	}
@@ -57,16 +67,24 @@ export class ReplayState {
 
 	set mode(mode: RangeMode) {
 		this.#mode = mode;
-		this.#window = initialWindow(this.#now, mode, this.clip, this.#centre);
+		this.#window = windowFor(mode, this.clip, this.#centre);
+		this.#now = clamp(this.#now, this.#window);
 	}
 
+	/** Move to TIME, kept inside the window, as dragging the scrubber or stepping does. */
 	seek(time: number): void {
-		this.#moveTo(clamp(time, this.clip));
+		this.#now = clamp(time, this.#window);
+	}
+
+	/** Move to TIME, widening the window to the whole clip when TIME lies outside it. */
+	jump(time: number): void {
+		if (time < this.#window.start || time > this.#window.end) this.mode = 'clip';
+		this.seek(time);
 	}
 
 	play(): void {
 		if (this.playing) return;
-		if (this.#now >= this.clip.end) this.#moveTo(this.clip.start);
+		if (this.#now >= this.#window.end) this.#now = this.#window.start;
 		this.playing = true;
 		this.#lastFrameAt = undefined;
 		this.#frame = requestAnimationFrame(this.#tick);
@@ -91,21 +109,16 @@ export class ReplayState {
 				break;
 			case 'mark': {
 				const time = adjacentMark(this.marks, this.now, action.direction);
-				if (time !== undefined) this.seek(time);
+				if (time !== undefined) this.jump(time);
 				break;
 			}
 			case 'edge':
-				this.seek(action.edge === 'start' ? this.clip.start : this.clip.end);
+				this.seek(action.edge === 'start' ? this.#window.start : this.#window.end);
 				break;
 			case 'toggle':
 				this.toggle();
 				break;
 		}
-	}
-
-	#moveTo(time: number): void {
-		this.#now = time;
-		this.#window = followWindow(this.#window, time, this.clip);
 	}
 
 	/** Stop playing, for when the page showing this replay goes away. */
@@ -116,8 +129,8 @@ export class ReplayState {
 	#tick = (timestamp: number): void => {
 		const elapsed = this.#lastFrameAt === undefined ? 0 : timestamp - this.#lastFrameAt;
 		this.#lastFrameAt = timestamp;
-		const next = advance(this.#now, elapsed, this.speed, this.clip);
-		this.#moveTo(next.now);
+		const next = advance(this.#now, elapsed, this.speed, this.#window);
+		this.#now = next.now;
 		if (next.ended) {
 			this.pause();
 			return;
