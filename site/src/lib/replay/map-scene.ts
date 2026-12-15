@@ -81,12 +81,16 @@ export function combinedBounds(bounds: readonly (Bounds | null)[]): Bounds | nul
 	];
 }
 
-/** Show a marker's altitude to the nearest 25 ft, with an arrow when its line climbs or descends. */
-export function altitudeLabel(marker: Pick<Marker, 'altitudeFt' | 'trend'>): string {
-	const altitude = `${wholeNumber(Math.round(marker.altitudeFt / ALTITUDE_STEP_FT) * ALTITUDE_STEP_FT)} ft`;
-	if (marker.trend === 'climbing') return `${altitude} ↑`;
-	if (marker.trend === 'descending') return `${altitude} ↓`;
-	return altitude;
+/** Show a marker's altitude to the nearest 25 feet, as the archive reports it. */
+export function altitudeLabel(marker: Pick<Marker, 'altitudeFt'>): string {
+	return `${wholeNumber(Math.round(marker.altitudeFt / ALTITUDE_STEP_FT) * ALTITUDE_STEP_FT)} ft`;
+}
+
+/** Show a marker's trend as an arrow, or nothing when it holds level or has no trend. */
+export function trendArrow(marker: Pick<Marker, 'trend'>): string {
+	if (marker.trend === 'climbing') return '↑';
+	if (marker.trend === 'descending') return '↓';
+	return '';
 }
 
 /** A position on screen, in pixels from the map's top left corner. */

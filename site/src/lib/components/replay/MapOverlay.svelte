@@ -2,7 +2,12 @@
 	import type { Map as MapLibreMap } from 'maplibre-gl';
 	import { createSubscriber } from 'svelte/reactivity';
 	import { nameOf, type Aircraft } from '#lib/replay/event-view.js';
-	import { altitudeLabel, closestApproachLabel, type Box } from '#lib/replay/map-scene.js';
+	import {
+		altitudeLabel,
+		closestApproachLabel,
+		trendArrow,
+		type Box
+	} from '#lib/replay/map-scene.js';
 	import type { LngLat, Marker } from '#lib/replay/map-track.js';
 	import { ROLE_FILL, ROLE_STROKE } from './roles';
 
@@ -27,6 +32,8 @@
 	const SANS_11 = 6.2;
 	const MONO_11 = 6.8;
 	const MONO_12 = 7.4;
+	// The trend arrow's own slot beside the altitude, so the altitude never moves when it changes.
+	const ARROW_SLOT = 12;
 
 	// Positions on screen change whenever the map moves, so reading one follows its moves.
 	// The cleanup keeps the map it subscribed to, since the prop reads as undefined once the
@@ -72,7 +79,10 @@
 
 	/** The boxes an aircraft's marker and its label cover on screen. */
 	function aircraftBoxes({ aircraft: plane, marker, point, side }: (typeof placed)[number]): Box[] {
-		const width = Math.max(nameOf(plane).length * MONO_12, altitudeLabel(marker).length * MONO_11);
+		const width = Math.max(
+			nameOf(plane).length * MONO_12,
+			altitudeLabel(marker).length * MONO_11 + ARROW_SLOT
+		);
 		const near = point.x + side * LEADER_START;
 		const far = point.x + side * (LEADER_END.x + 4 + width);
 		return [
@@ -130,7 +140,17 @@
 				class="halo font-mono"
 			>
 				<text class="{ROLE_FILL[plane.role]} text-xs font-semibold">{nameOf(plane)}</text>
-				<text y="15" class="fill-muted-foreground text-[11px]">{altitudeLabel(marker)}</text>
+				<text x={side < 0 ? -ARROW_SLOT : 0} y="15" class="fill-muted-foreground text-[11px]">
+					{altitudeLabel(marker)}
+				</text>
+				<text
+					x={side < 0 ? -ARROW_SLOT + 2 : altitudeLabel(marker).length * MONO_11 + 2}
+					y="15"
+					text-anchor="start"
+					class="fill-muted-foreground text-[11px]"
+				>
+					{trendArrow(marker)}
+				</text>
 			</g>
 		</g>
 	{/each}

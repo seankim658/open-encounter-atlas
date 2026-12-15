@@ -17,6 +17,7 @@ import {
 	closestApproachLine,
 	combinedBounds,
 	followCentre,
+	trendArrow,
 	zoomForScale
 } from './map-scene';
 import { MapTrack } from './map-track';
@@ -128,14 +129,18 @@ describe('combinedBounds', () => {
 });
 
 describe('altitudeLabel', () => {
-	it('rounds to the nearest 25 ft and points the way the aircraft is going', () => {
-		expect(altitudeLabel({ altitudeFt: 6262.4, trend: 'descending' })).toBe('6,250 ft ↓');
-		expect(altitudeLabel({ altitudeFt: 6263, trend: 'climbing' })).toBe('6,275 ft ↑');
+	it('shows the altitude to the nearest 25 feet', () => {
+		expect(altitudeLabel({ altitudeFt: 6262.4 })).toBe('6,250 ft');
+		expect(altitudeLabel({ altitudeFt: 6263 })).toBe('6,275 ft');
 	});
+});
 
-	it('has no arrow on a level line or a lone point', () => {
-		expect(altitudeLabel({ altitudeFt: 6000, trend: 'level' })).toBe('6,000 ft');
-		expect(altitudeLabel({ altitudeFt: 6000, trend: null })).toBe('6,000 ft');
+describe('trendArrow', () => {
+	it('shows a climb or descent as an arrow, and level or no trend as nothing', () => {
+		expect(trendArrow({ trend: 'climbing' })).toBe('↑');
+		expect(trendArrow({ trend: 'descending' })).toBe('↓');
+		expect(trendArrow({ trend: 'level' })).toBe('');
+		expect(trendArrow({ trend: null })).toBe('');
 	});
 });
 

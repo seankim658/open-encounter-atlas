@@ -9,6 +9,17 @@
 import { bearingDeg } from './geometry';
 import type { Track, TrackPoint } from './track';
 
+/**
+ * The trend is the altitude change over this long, centred on the moment shown, so it follows
+ * what the chart shows rather than the 25-foot steps between single reports.
+ */
+const TREND_WINDOW_MS = 10_000;
+/** The shortest stretch a trend is worked out over, as at the ends of a run. */
+const SHORTEST_TREND_MS = 2_000;
+/** Climbing or descending slower than this reads as level. */
+const LEVEL_RATE_FPM = 300;
+const MS_PER_MINUTE = 60_000;
+
 /** A position as longitude then latitude, the order GeoJSON and MapLibre use. */
 export type LngLat = readonly [number, number];
 
@@ -88,8 +99,23 @@ export class MapTrack {
 			altitudeFt: fix.altitudeFt,
 			headingDeg:
 				segment && bearingDeg(segment[0].lat, segment[0].lon, segment[1].lat, segment[1].lon),
-			trend: segment && trendOf(segment[0], segment[1])
+			trend: this.#trendAt(run, now)
 		};
+	}
+
+	/** Say whether the aircraft climbs, descends or holds level over the window about NOW in RUN. */
+	#trendAt(run: readonly TrackPoint[], now: number): Trend | null {
+		const first = run[0]?.time_utc ?? now;
+		const last = run.at(-1)?.time_utc ?? now;
+		const from = Math.max(first, now - TREND_WINDOW_MS / 2);
+		const to = Math.min(last, now + TREND_WINDOW_MS / 2);
+		const before = this.#track.fixAt(from);
+		const after = this.#track.fixAt(to);
+		if (to - from < SHORTEST_TREND_MS || before === null || after === null) return null;
+		const rateFpm = ((after.altitudeFt - before.altitudeFt) / (to - from)) * MS_PER_MINUTE;
+		if (rateFpm > LEVEL_RATE_FPM) return 'climbing';
+		if (rateFpm < -LEVEL_RATE_FPM) return 'descending';
+		return 'level';
 	}
 
 	// Split RUN, which starts before NOW and ends after it, so both halves end at the aircraft.
@@ -131,11 +157,4 @@ function segmentAt(run: readonly TrackPoint[], now: number): [TrackPoint, TrackP
 	const from = run[end - 1];
 	const to = run[end];
 	return from === undefined || to === undefined ? null : [from, to];
-}
-
-function trendOf(from: TrackPoint, to: TrackPoint): Trend {
-	const change = (to.baro_altitude_ft ?? 0) - (from.baro_altitude_ft ?? 0);
-	if (change > 0) return 'climbing';
-	if (change < 0) return 'descending';
-	return 'level';
 }

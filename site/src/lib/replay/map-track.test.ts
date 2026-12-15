@@ -120,9 +120,49 @@ describe('MapTrack.markerAt', () => {
 		);
 
 		expect(turning.markerAt(at(10))?.headingDeg).toBeCloseTo(90, 5);
-		expect(turning.markerAt(at(10))?.trend).toBe('climbing');
 		expect(turning.markerAt(at(20))?.headingDeg).toBeCloseTo(90, 5);
-		expect(turning.markerAt(at(5))?.trend).toBe('level');
+	});
+
+	it('takes the trend over ten seconds about the moment, so single steps do not flicker it', () => {
+		// Holding about 33,000 ft, each report a 25 ft step up or down from the one before.
+		const wobbling = new MapTrack(
+			new Track(
+				Array.from({ length: 31 }, (_, second) =>
+					point(second, 33_000 + (second % 2) * 25, 35 + second / 10_000, -81)
+				)
+			),
+			GAP_LIMIT_S
+		);
+
+		const trends = Array.from(
+			{ length: 21 },
+			(_, second) => wobbling.markerAt(at(second + 5))?.trend
+		);
+
+		expect(new Set(trends)).toEqual(new Set(['level']));
+	});
+
+	it('reads a steady climb or descent beyond 300 ft/min as such', () => {
+		const climbing = new MapTrack(
+			new Track([
+				point(0, 6000, 35, -81),
+				point(10, 6100, 35.01, -81),
+				point(20, 6200, 35.02, -81)
+			]),
+			GAP_LIMIT_S
+		);
+
+		expect(climbing.markerAt(at(10))?.trend).toBe('climbing');
+		expect(northbound.markerAt(at(10))?.trend).toBe('descending');
+	});
+
+	it('gives no trend where the run is too short to measure one', () => {
+		const brief = new MapTrack(
+			new Track([point(0, 6000, 35, -81), point(1, 6100, 35.001, -81)]),
+			GAP_LIMIT_S
+		);
+
+		expect(brief.markerAt(at(0.5))?.trend).toBeNull();
 	});
 
 	it('shows no aircraft inside a gap or outside the track', () => {
