@@ -6,7 +6,6 @@
 
 import { wholeNumber } from '#lib/format.js';
 import type { EventView } from './event-view';
-import { midpoint } from './geometry';
 import type { Bounds, LngLat, MapTrack, Marker } from './map-track';
 import { measuredThreat } from './readouts';
 import type { Track } from './track';
@@ -31,22 +30,27 @@ export function zoomForScale(nmPerPixel: number, lat: number): number {
 	return Math.log2(circumferenceNm / (WORLD_PIXELS_AT_ZOOM_0 * nmPerPixel));
 }
 
+/** The aircraft the map can follow: the event's own, or the threat its closest approach names. */
+export type FollowTarget = 'advisory' | 'threat';
+
+/** Return the address of the aircraft TARGET names in VIEW, or undefined when there is none. */
+export function followedAddress(view: EventView, target: FollowTarget): string | undefined {
+	return target === 'advisory' ? view.event.address : measuredThreat(view);
+}
+
 /**
- * Return where the map centres at NOW while it follows the advisory aircraft
- * and its measured threat: halfway between them, on whichever one is drawn
- * when the other is not, or null when neither is.
+ * Return where the map centres at NOW while it follows TARGET: on that
+ * aircraft, or null when it is not drawn then, so the map holds still
+ * rather than jumping to another aircraft.
  */
-export function followCentre(
+export function followedPosition(
 	view: EventView,
 	tracks: ReadonlyMap<string, MapTrack>,
-	now: number
+	now: number,
+	target: FollowTarget
 ): LngLat | null {
-	const threat = measuredThreat(view);
-	const own = tracks.get(view.event.address)?.markerAt(now)?.position ?? null;
-	const other = threat === undefined ? null : (tracks.get(threat)?.markerAt(now)?.position ?? null);
-	if (own === null || other === null) return own ?? other;
-	const middle = midpoint({ lon: own[0], lat: own[1] }, { lon: other[0], lat: other[1] });
-	return [middle.lon, middle.lat];
+	const address = followedAddress(view, target);
+	return address === undefined ? null : (tracks.get(address)?.markerAt(now)?.position ?? null);
 }
 
 /**

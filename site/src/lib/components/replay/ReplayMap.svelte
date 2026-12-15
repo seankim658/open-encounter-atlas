@@ -3,7 +3,7 @@
 	import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
 	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import type { DetectionConfig } from '#lib/data/detection-config.js';
 	import { utcClock } from '#lib/format.js';
 	import { basemapBaseUrl, fetchBasemap, type Basemap } from '#lib/map/basemap.js';
@@ -21,12 +21,14 @@
 		TRACKS_SOURCE,
 		trackFeatures
 	} from '#lib/map/replay-layers.js';
-	import type { EventView } from '#lib/replay/event-view.js';
+	import { nameOf, type EventView } from '#lib/replay/event-view.js';
 	import {
 		closestApproachLine,
 		combinedBounds,
 		DEFAULT_NM_PER_PIXEL,
-		followCentre,
+		followedAddress,
+		followedPosition,
+		type FollowTarget,
 		zoomForScale
 	} from '#lib/replay/map-scene.js';
 	import { MapTrack, type Bounds, type LngLat } from '#lib/replay/map-track.js';
@@ -65,14 +67,22 @@
 	let palette: MapPalette | undefined = $state.raw();
 	let problem: string | null = $state(null);
 	let basemapMissing = $state(false);
-	let following = $state(true);
-	// Gliding back to the pair after the visitor has panned away, before following again.
-	let returning = $state(false);
+	// The aircraft the map keeps at its centre, or null once the visitor has panned away.
+	let followed: FollowTarget | null = $state('advisory');
+	// Gliding to the followed aircraft, before keeping it at the centre.
+	let gliding = $state(false);
 	let shownBounds: Bounds | null = $state.raw(null);
 
 	const wide = new MediaQuery('min-width: 1024px');
 	const reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
-	// Each frame of the glide back covers this share of the distance left, about half a second.
+	const threatAddress = $derived(followedAddress(view, 'threat'));
+	const canFollowThreat = $derived(threatAddress !== undefined && tracks.has(threatAddress));
+	const targets: FollowTarget[] = $derived(canFollowThreat ? ['advisory', 'threat'] : ['advisory']);
+	const FOLLOW_LABELS: Record<FollowTarget, string> = {
+		advisory: 'Follow advisory',
+		threat: 'Follow threat'
+	};
+	// Each frame of the glide covers this share of the distance left, about half a second.
 	const GLIDE_SHARE = 0.2;
 	const GLIDE_DONE_PX = 1;
 	const limit = $derived(config.ra.cpa_max_gap_seconds);
@@ -108,12 +118,13 @@
 		};
 	});
 
-	// Draw the tracks at the moment shown, and keep the pair in view while following.
+	// Draw the tracks at the moment shown, and keep the followed aircraft at the centre.
 	$effect(() => {
 		const now = replay.now;
 		if (map === undefined) return;
 		showFeatures(map, TRACKS_SOURCE, trackFeatures(view, mapTracks, now));
-		const centre = following ? followCentre(view, mapTracks, now) : null;
+		const centre =
+			followed === null || gliding ? null : followedPosition(view, mapTracks, now, followed);
 		if (centre !== null) map.jumpTo({ center: [centre[0], centre[1]] });
 	});
 
@@ -123,9 +134,9 @@
 		showFeatures(map, EDGES_SOURCE, edgeFeatures(view, edges));
 	});
 
-	// Zooming while following keeps the pair at the centre rather than under the pointer.
+	// Zooming while following keeps the aircraft at the centre rather than under the pointer.
 	$effect(() => {
-		const around = following ? ({ around: 'center' } as const) : undefined;
+		const around = followed !== null ? ({ around: 'center' } as const) : undefined;
 		map?.scrollZoom.enable(around);
 		map?.touchZoomRotate.enable(around);
 	});
@@ -190,32 +201,29 @@
 		made.on('dragstart', (event) => {
 			// A drag by the visitor, not one the map makes itself, stops following.
 			if (event.originalEvent !== undefined) {
-				following = false;
-				returning = false;
+				followed = null;
+				gliding = false;
 			}
 		});
 	}
 
 	/**
-	 * Move the map back to the pair over a few frames, then follow it again.
-	 * Each frame aims at where the pair is then, so the glide ends on them
-	 * even while the replay plays.
+	 * Follow TARGET, gliding to it over a few frames first. Each frame aims at
+	 * where the aircraft is then, so the glide ends on it even while the
+	 * replay plays.
 	 */
-	function followAgain(): void {
-		if (reducedMotion.current) {
-			following = true;
-			return;
-		}
-		returning = true;
+	function follow(target: FollowTarget): void {
+		followed = target;
+		if (reducedMotion.current) return;
+		gliding = true;
 		const glide = (): void => {
-			if (!returning || map === undefined) return;
-			const target = followCentre(view, mapTracks, replay.now);
+			if (!gliding || followed !== target || map === undefined) return;
+			const position = followedPosition(view, mapTracks, replay.now, target);
 			const here = map.project(map.getCenter());
-			const there = target === null ? here : map.project([target[0], target[1]]);
+			const there = position === null ? here : map.project([position[0], position[1]]);
 			const [dx, dy] = [there.x - here.x, there.y - here.y];
 			if (Math.hypot(dx, dy) <= GLIDE_DONE_PX) {
-				returning = false;
-				following = true;
+				gliding = false;
 				return;
 			}
 			map.jumpTo({ center: map.unproject([here.x + dx * GLIDE_SHARE, here.y + dy * GLIDE_SHARE]) });
@@ -234,9 +242,15 @@
 		}
 	}
 
+	function followedName(target: FollowTarget): string {
+		const address = followedAddress(view, target);
+		const aircraft = view.aircraft.find((each) => each.address === address);
+		return aircraft === undefined ? (address ?? '') : nameOf(aircraft);
+	}
+
 	function startingView(): { center: [number, number]; zoom: number } {
 		const centre =
-			followCentre(view, mapTracks, replay.now) ??
+			followedPosition(view, mapTracks, replay.now, 'advisory') ??
 			centreOf(combinedBounds([...mapTracks.values()].map((track) => track.bounds)));
 		if (centre === null) {
 			return { center: [...NO_TRACKS.centre], zoom: NO_TRACKS.zoom };
@@ -279,11 +293,28 @@
 					The basemap could not be loaded, so the tracks are drawn without the ground.
 				</p>
 			{/if}
-			{#if !following && !returning}
-				<Button size="sm" class="absolute right-3 bottom-8 shadow-md" onclick={followAgain}>
-					Follow the pair
-				</Button>
-			{/if}
+			<ToggleGroup.Root
+				type="single"
+				variant="outline"
+				size="sm"
+				aria-label="Keep an aircraft at the centre of the map"
+				class="absolute right-3 bottom-8 bg-card shadow-md"
+				value={followed ?? ''}
+				onValueChange={(value: string) => {
+					if (value === 'advisory' || value === 'threat') follow(value);
+					else followed = null;
+				}}
+			>
+				{#each targets as target (target)}
+					<ToggleGroup.Item
+						value={target}
+						aria-label="{FOLLOW_LABELS[target]} aircraft, {followedName(target)}"
+						class="h-9 px-3 text-sm whitespace-nowrap data-[state=on]:bg-foreground data-[state=on]:text-background"
+					>
+						{FOLLOW_LABELS[target]}
+					</ToggleGroup.Item>
+				{/each}
+			</ToggleGroup.Root>
 			{#if wide.current && maplibre && baseStyle && palette}
 				<InsetMap {maplibre} {baseStyle} {palette} {view} tracks={mapTracks} frame={shownBounds} />
 			{/if}

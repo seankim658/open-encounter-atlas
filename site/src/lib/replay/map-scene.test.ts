@@ -16,7 +16,8 @@ import {
 	closestApproachLabel,
 	closestApproachLine,
 	combinedBounds,
-	followCentre,
+	followedAddress,
+	followedPosition,
 	trendArrow,
 	zoomForScale
 } from './map-scene';
@@ -58,29 +59,27 @@ describe('zoomForScale', () => {
 	});
 });
 
-describe('followCentre', () => {
-	it('centres halfway between the advisory aircraft and its threat', () => {
-		const centre = followCentre(view, mapTracks, cpa);
-		const own = mapTracks.get(event.address)?.markerAt(cpa)?.position;
-		const threat = mapTracks.get(event.cpa_threat_address ?? '')?.markerAt(cpa)?.position;
-		if (!centre || !own || !threat) throw new Error('the fixture must place both aircraft');
-
-		expect(distanceNm(own[1], own[0], centre[1], centre[0])).toBeCloseTo(
-			distanceNm(centre[1], centre[0], threat[1], threat[0]),
-			9
-		);
-	});
-
-	it('centres on the advisory aircraft when its threat has no track', () => {
-		const ownOnly = new Map([[event.address, mapTracks.get(event.address) as MapTrack]]);
-
-		expect(followCentre(view, ownOnly, cpa)).toEqual(
+describe('followedPosition', () => {
+	it('follows the advisory aircraft or the threat its closest approach names', () => {
+		expect(followedPosition(view, mapTracks, cpa, 'advisory')).toEqual(
 			mapTracks.get(event.address)?.markerAt(cpa)?.position
 		);
+		expect(followedPosition(view, mapTracks, cpa, 'threat')).toEqual(
+			mapTracks.get(event.cpa_threat_address ?? '')?.markerAt(cpa)?.position
+		);
 	});
 
-	it('has no centre when neither aircraft is drawn', () => {
-		expect(followCentre(view, mapTracks, cpa - 3_600_000)).toBeNull();
+	it('holds still, with no position, when the followed aircraft is not drawn', () => {
+		const ownOnly = new Map([[event.address, mapTracks.get(event.address) as MapTrack]]);
+
+		expect(followedPosition(view, ownOnly, cpa, 'threat')).toBeNull();
+		expect(followedPosition(view, mapTracks, cpa - 3_600_000, 'advisory')).toBeNull();
+	});
+
+	it('has no threat to follow for an event that reports none', () => {
+		const alone = { ...view, event: { ...event, cpa_threat_address: null }, aircraft: [] };
+
+		expect(followedAddress(alone, 'threat')).toBeUndefined();
 	});
 });
 
