@@ -161,6 +161,15 @@
 		showFeatures(map, EDGES_SOURCE, edgeFeatures(view, edges));
 	});
 
+	// Playing counts as using the map, so a folding attribution folds then too.
+	$effect(() => {
+		if (map === undefined || !replay.playing) return;
+		map
+			.getContainer()
+			.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact')
+			?.classList.remove('maplibregl-compact-show');
+	});
+
 	// What the map centres on sits in the part no panel covers, and its own controls stay above it.
 	$effect(() => {
 		map?.setPadding({ top: 0, right: inset.right ?? 0, bottom: inset.bottom ?? 0, left: 0 });
@@ -212,8 +221,9 @@
 		made.keyboard.disableRotation();
 		// The attribution sits at the top, where nothing else is laid over the map, and the scale
 		// at the bottom, lifted above any panel there.
+		// On a phone it shows in full at first and folds into an info button once the map is used.
 		made.addControl(
-			new library.AttributionControl({ compact: false, customAttribution: ATTRIBUTION }),
+			new library.AttributionControl({ compact: phone.current, customAttribution: ATTRIBUTION }),
 			'top-left'
 		);
 		made.addControl(new library.ScaleControl({ unit: 'nautical', maxWidth: 120 }), 'bottom-left');

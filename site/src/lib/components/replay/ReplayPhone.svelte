@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChartLine from '@lucide/svelte/icons/chart-line';
+	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import Attribution from '#lib/components/site/Attribution.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { DetectionConfig } from '#lib/data/detection-config.js';
@@ -218,7 +219,9 @@
 							altitude = !altitude;
 						}}
 					>
-						<ChartLine />Altitude
+						<ChartLine />Altitude<ChevronUp
+							class={['transition-transform', altitude && 'rotate-180']}
+						/>
 					</Button>
 				{/if}
 			</div>
