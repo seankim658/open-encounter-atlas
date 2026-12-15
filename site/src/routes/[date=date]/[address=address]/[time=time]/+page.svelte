@@ -1,4 +1,12 @@
 <script lang="ts">
+	import Maximize2 from '@lucide/svelte/icons/maximize-2';
+	import Minimize2 from '@lucide/svelte/icons/minimize-2';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { showInHeader } from '#lib/components/site/header-content.svelte.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import AdvisoryTable from '#lib/components/replay/AdvisoryTable.svelte';
 	import AircraftNow from '#lib/components/replay/AircraftNow.svelte';
 	import AircraftPanel from '#lib/components/replay/AircraftPanel.svelte';
@@ -6,9 +14,10 @@
 	import ClosestApproachCard from '#lib/components/replay/ClosestApproachCard.svelte';
 	import EventHeading from '#lib/components/replay/EventHeading.svelte';
 	import ReplayControls from '#lib/components/replay/ReplayControls.svelte';
+	import ReplayFullScreen from '#lib/components/replay/ReplayFullScreen.svelte';
 	import ReplayMap from '#lib/components/replay/ReplayMap.svelte';
 	import SourceSection from '#lib/components/replay/SourceSection.svelte';
-	import { longDate } from '#lib/format.js';
+	import { longDate, shortDate } from '#lib/format.js';
 	import { historiesByAddress, type ClipHistory } from '#lib/replay/aircraft-moment.js';
 	import { recordsByAddress } from '#lib/replay/aircraft-record.js';
 	import { headline } from '#lib/replay/event-view.js';
@@ -54,6 +63,34 @@
 		const current = playback;
 		return () => current?.destroy();
 	});
+	// Full screen is part of the page address, so it can be linked to and going back closes it.
+	const FULL_SCREEN_PARAM = 'map';
+	const FULL_SCREEN_VALUE = 'full';
+	const wide = new MediaQuery('min-width: 640px');
+	const fullScreen = $derived(
+		wide.current && page.url.searchParams.get(FULL_SCREEN_PARAM) === FULL_SCREEN_VALUE
+	);
+	showInHeader(() => (fullScreen && replay.status === 'ok' ? fullScreenHeader : undefined));
+
+	function enterFullScreen(): void {
+		const url = new URL(page.url.href);
+		url.searchParams.set(FULL_SCREEN_PARAM, FULL_SCREEN_VALUE);
+		// Only the query changes, which no load reads, so the replay is not loaded again.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		void goto(url, { reset: false, state: { fullScreenFromPage: true } });
+	}
+
+	function exitFullScreen(): void {
+		if (page.state.fullScreenFromPage === true) {
+			history.back();
+			return;
+		}
+		const url = new URL(page.url.href);
+		url.searchParams.delete(FULL_SCREEN_PARAM);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		void goto(url, { replace: true, reset: false });
+	}
+
 	const title = $derived(
 		replay.status === 'ok' ? headline(replay.view) : `No data for ${longDate(data.date)}`
 	);
@@ -63,65 +100,108 @@
 	<title>{title} · Open Encounter Atlas</title>
 </svelte:head>
 
-<main class="mx-auto box-border max-w-[1440px] px-4 pt-6 pb-10 sm:px-8">
+{#snippet fullScreenHeader()}
 	{#if replay.status === 'ok'}
-		<EventHeading view={replay.view} />
-		<div class="flex flex-wrap items-start gap-6">
-			<div class="flex min-w-0 flex-[999_1_640px] flex-col gap-4">
-				{#if playback}
-					<ReplayMap
-						replay={playback}
-						view={replay.view}
-						{tracks}
-						{edges}
-						config={replay.config}
-						dataBase={data.base}
-					/>
-					<ReplayControls replay={playback} view={replay.view} {tracks} config={replay.config} />
-					<AltitudeChart
-						replay={playback}
-						view={replay.view}
-						{tracks}
-						{edges}
-						config={replay.config}
-					/>
-					<AircraftNow replay={playback} view={replay.view} {histories} />
-				{:else}
-					<p class="rounded-lg border border-border bg-card p-5 text-[15px] text-ink-soft">
-						No track points were clipped for this event, so it cannot be replayed.
-					</p>
-				{/if}
-			</div>
-			<aside class="flex max-w-[420px] min-w-0 flex-[1_1_360px] flex-col gap-4">
-				<ClosestApproachCard view={replay.view} config={replay.config} />
-				<AdvisoryTable
-					view={replay.view}
-					onjump={playback
-						? (time: number) => {
-								playback.jump(time);
-							}
-						: undefined}
-				/>
-				<AircraftPanel view={replay.view} config={replay.config} {records} {edges} />
-			</aside>
-		</div>
-		<SourceSection
-			view={replay.view}
-			entry={replay.entry}
-			config={replay.config}
-			base={data.base}
-			dictionaryPath={replay.dictionaryPath}
-		/>
-	{:else}
-		<h1 class="font-serif text-3xl font-semibold">No data for {longDate(data.date)}</h1>
-		<p class="mt-3 max-w-[64ch] text-[17px] leading-relaxed text-prose">
-			{#if replay.entry.source_status === 'missing'}
-				adsb.lol published no usable archive for this date, so there is no data for it. That is not
-				the same as a day without advisories.
-			{:else}
-				The archive release for this date could not be used, so there is no data for it. That is not
-				the same as a day without advisories.
-			{/if}
-		</p>
+		<nav aria-label="Where you are" class="flex min-w-0 items-center gap-2 text-sm">
+			<span class="text-border" aria-hidden="true">/</span>
+			<a href={resolve('/[date=date]', { date: data.date })} class="shrink-0">
+				{shortDate(data.date)}
+			</a>
+			<span class="text-border" aria-hidden="true">/</span>
+			<span class="truncate font-medium">{headline(replay.view)}</span>
+		</nav>
+		<Button variant="outline" class="ml-auto h-9 px-3 text-sm" onclick={exitFullScreen}>
+			<Minimize2 />Exit full screen
+		</Button>
 	{/if}
-</main>
+{/snippet}
+
+{#if fullScreen && replay.status === 'ok' && playback}
+	<ReplayFullScreen
+		replay={playback}
+		view={replay.view}
+		{tracks}
+		{edges}
+		config={replay.config}
+		{records}
+		entry={replay.entry}
+		base={data.base}
+		dictionaryPath={replay.dictionaryPath}
+		onexit={exitFullScreen}
+	/>
+{:else}
+	<main class="mx-auto box-border max-w-[1440px] px-4 pt-6 pb-10 sm:px-8">
+		{#if replay.status === 'ok'}
+			<EventHeading view={replay.view} />
+			<div class="flex flex-wrap items-start gap-6">
+				<div class="flex min-w-0 flex-[999_1_640px] flex-col gap-4">
+					{#if playback}
+						<ReplayMap
+							replay={playback}
+							view={replay.view}
+							{tracks}
+							{edges}
+							config={replay.config}
+							dataBase={data.base}
+						>
+							{#snippet controls()}
+								{#if wide.current}
+									<Button
+										variant="outline"
+										class="h-9 bg-card px-3 text-sm shadow-md"
+										onclick={enterFullScreen}
+									>
+										<Maximize2 />Full screen
+									</Button>
+								{/if}
+							{/snippet}
+						</ReplayMap>
+						<ReplayControls replay={playback} view={replay.view} {tracks} config={replay.config} />
+						<AltitudeChart
+							replay={playback}
+							view={replay.view}
+							{tracks}
+							{edges}
+							config={replay.config}
+						/>
+						<AircraftNow replay={playback} view={replay.view} {histories} />
+					{:else}
+						<p class="rounded-lg border border-border bg-card p-5 text-[15px] text-ink-soft">
+							No track points were clipped for this event, so it cannot be replayed.
+						</p>
+					{/if}
+				</div>
+				<aside class="flex max-w-[420px] min-w-0 flex-[1_1_360px] flex-col gap-4">
+					<ClosestApproachCard view={replay.view} config={replay.config} />
+					<AdvisoryTable
+						view={replay.view}
+						onjump={playback
+							? (time: number) => {
+									playback.jump(time);
+								}
+							: undefined}
+					/>
+					<AircraftPanel view={replay.view} config={replay.config} {records} {edges} />
+				</aside>
+			</div>
+			<SourceSection
+				view={replay.view}
+				entry={replay.entry}
+				config={replay.config}
+				base={data.base}
+				dictionaryPath={replay.dictionaryPath}
+			/>
+		{:else}
+			<h1 class="font-serif text-3xl font-semibold">No data for {longDate(data.date)}</h1>
+			<p class="mt-3 max-w-[64ch] text-[17px] leading-relaxed text-prose">
+				{#if replay.entry.source_status === 'missing'}
+					adsb.lol published no usable archive for this date, so there is no data for it. That is
+					not the same as a day without advisories.
+				{:else}
+					The archive release for this date could not be used, so there is no data for it. That is
+					not the same as a day without advisories.
+				{/if}
+			</p>
+		{/if}
+	</main>
+{/if}

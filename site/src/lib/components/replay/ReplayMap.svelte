@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { PUBLIC_BASEMAP_URL } from '$app/env/public';
 	import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
-	import { untrack } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import type { DetectionConfig } from '#lib/data/detection-config.js';
@@ -32,13 +32,13 @@
 		zoomForScale
 	} from '#lib/replay/map-scene.js';
 	import { MapTrack, type Bounds, type LngLat } from '#lib/replay/map-track.js';
+	import { CoveredBoxes } from '#lib/replay/covered-boxes.svelte.js';
 	import { closestApproachValues } from '#lib/replay/readouts.js';
 	import type { ReplayState } from '#lib/replay/replay-state.svelte.js';
 	import type { TrackEdge } from '#lib/replay/track-edges.js';
 	import type { Track } from '#lib/replay/track.js';
 	import InsetMap from './InsetMap.svelte';
 	import MapOverlay from './MapOverlay.svelte';
-	import { CoveredBoxes } from '#lib/replay/covered-boxes.svelte.js';
 
 	let {
 		replay,
@@ -46,7 +46,11 @@
 		tracks,
 		edges,
 		config,
-		dataBase
+		dataBase,
+		fill = false,
+		bottomInset = 0,
+		covered = new CoveredBoxes(),
+		controls
 	}: {
 		replay: ReplayState;
 		view: EventView;
@@ -54,6 +58,14 @@
 		edges: readonly TrackEdge[];
 		config: DetectionConfig;
 		dataBase: URL;
+		/** Fill the element the map is placed in, as the full-screen view does, rather than a card. */
+		fill?: boolean;
+		/** Pixels at the bottom of the map that a panel covers, kept clear of what the map centres. */
+		bottomInset?: number;
+		/** Boxes of controls and panels laid over the map, which its labels keep clear of. */
+		covered?: CoveredBoxes;
+		/** Buttons shown beside the follow buttons. */
+		controls?: Snippet;
 	} = $props();
 
 	// The map never zooms in past the point where a street fills the screen.
@@ -68,7 +80,6 @@
 	let palette: MapPalette | undefined = $state.raw();
 	let problem: string | null = $state(null);
 	let basemapMissing = $state(false);
-	const covered = new CoveredBoxes();
 	// The aircraft the map keeps at its centre, or null once the visitor has panned away.
 	let followed: FollowTarget | null = $state('advisory');
 	// Gliding to the followed aircraft, before keeping it at the centre.
@@ -76,6 +87,8 @@
 	let shownBounds: Bounds | null = $state.raw(null);
 
 	const wide = new MediaQuery('min-width: 1024px');
+	// The full-screen view has the sidebar and dock for this, so it leaves the inset out.
+	const showInset = $derived(wide.current && !fill);
 	const reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
 	const threatAddress = $derived(followedAddress(view, 'threat'));
 	const canFollowThreat = $derived(threatAddress !== undefined && tracks.has(threatAddress));
@@ -136,6 +149,11 @@
 		showFeatures(map, EDGES_SOURCE, edgeFeatures(view, edges));
 	});
 
+	// What the map centres on sits in the part no panel covers, and its own controls stay above it.
+	$effect(() => {
+		map?.setPadding({ top: 0, right: 0, bottom: bottomInset, left: 0 });
+	});
+
 	// Zooming while following keeps the aircraft at the centre rather than under the pointer.
 	$effect(() => {
 		const around = followed !== null ? ({ around: 'center' } as const) : undefined;
@@ -168,7 +186,10 @@
 				},
 				...startingView(),
 				maxZoom: MAX_ZOOM,
-				attributionControl: { compact: false },
+				attributionControl: {
+					compact: false,
+					customAttribution: 'Data: adsb.lol contributors, ODbL'
+				},
 				cooperativeGestures: true,
 				dragRotate: false,
 				pitchWithRotate: false,
@@ -266,13 +287,19 @@
 	}
 </script>
 
-<!-- The map is as tall as the window allows while leaving room above it for
-	the header and headline, and below it for the scrubber, so both are seen
-	together without scrolling. -->
+<!-- On a page, the map is as tall as the window allows while leaving room
+	above it for the header and headline, and below it for the scrubber, so both
+	are seen together without scrolling. -->
 <section
-	data-map-frame
+	{@attach covered.frame}
 	aria-label="Map of the aircraft tracks"
-	class="theme-light relative h-[clamp(260px,calc(100dvh-480px),380px)] overflow-hidden rounded-lg border border-border bg-ground sm:h-[clamp(320px,calc(100dvh-340px),640px)]"
+	style:--map-inset-bottom="{bottomInset}px"
+	class={[
+		'theme-light relative overflow-hidden bg-ground',
+		fill
+			? 'size-full'
+			: 'h-[clamp(260px,calc(100dvh-480px),380px)] rounded-lg border border-border sm:h-[clamp(320px,calc(100dvh-340px),640px)]'
+	]}
 >
 	{#if problem === null}
 		<div bind:this={container} class="size-full"></div>
@@ -284,7 +311,10 @@
 			<MapOverlay {map} aircraft={markers} {closest} covered={covered.all} />
 			<!-- The notes stay at the top, clear of the closest-approach label and the follow buttons. -->
 			<div
-				class="pointer-events-none absolute top-3 right-3 left-3 flex flex-col items-start gap-1.5 sm:right-[174px]"
+				class={[
+					'pointer-events-none absolute top-3 right-3 left-3 flex flex-col items-start gap-1.5',
+					showInset ? 'sm:right-[174px]' : fill && 'sm:right-[340px]'
+				]}
 			>
 				<p
 					{@attach covered.cover}
@@ -303,30 +333,35 @@
 					</p>
 				{/if}
 			</div>
-			<ToggleGroup.Root
+			<div
 				{@attach covered.cover}
-				type="single"
-				variant="outline"
-				size="sm"
-				aria-label="Keep an aircraft at the centre of the map"
-				class="absolute right-3 bottom-8 bg-card shadow-md"
-				value={followed ?? ''}
-				onValueChange={(value: string) => {
-					if (value === 'advisory' || value === 'threat') follow(value);
-					else followed = null;
-				}}
+				class={['absolute right-3 flex items-center gap-2', fill ? 'top-3' : 'bottom-8']}
 			>
-				{#each targets as target (target)}
-					<ToggleGroup.Item
-						value={target}
-						aria-label="{FOLLOW_LABELS[target]} aircraft, {followedName(target)}"
-						class="h-9 px-3 text-sm whitespace-nowrap data-[state=on]:bg-selected data-[state=on]:text-selected-foreground"
-					>
-						{FOLLOW_LABELS[target]}
-					</ToggleGroup.Item>
-				{/each}
-			</ToggleGroup.Root>
-			{#if wide.current && maplibre && baseStyle && palette}
+				{@render controls?.()}
+				<ToggleGroup.Root
+					type="single"
+					variant="outline"
+					size="sm"
+					aria-label="Keep an aircraft at the centre of the map"
+					class="bg-card shadow-md"
+					value={followed ?? ''}
+					onValueChange={(value: string) => {
+						if (value === 'advisory' || value === 'threat') follow(value);
+						else followed = null;
+					}}
+				>
+					{#each targets as target (target)}
+						<ToggleGroup.Item
+							value={target}
+							aria-label="{FOLLOW_LABELS[target]} aircraft, {followedName(target)}"
+							class="h-9 px-3 text-sm whitespace-nowrap data-[state=on]:bg-selected data-[state=on]:text-selected-foreground"
+						>
+							{FOLLOW_LABELS[target]}
+						</ToggleGroup.Item>
+					{/each}
+				</ToggleGroup.Root>
+			</div>
+			{#if showInset && maplibre && baseStyle && palette}
 				<InsetMap
 					{maplibre}
 					{baseStyle}

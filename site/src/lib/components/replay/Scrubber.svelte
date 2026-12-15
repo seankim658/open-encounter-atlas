@@ -7,6 +7,7 @@
 		labelExtent,
 		linear,
 		placeLabels,
+		SCRUBBER_PAD,
 		type Anchor,
 		type LabelRequest
 	} from '#lib/replay/chart-scale.js';
@@ -36,7 +37,7 @@
 		config: DetectionConfig;
 	} = $props();
 
-	const PAD = 14;
+	const PAD = SCRUBBER_PAD;
 	const TRACK_Y = 44;
 	const LABELS_UP_TO_MS = 300_000;
 	const HOVER_DISTANCE = 6;

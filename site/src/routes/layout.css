@@ -156,3 +156,12 @@
 		@apply text-primary hover:text-foreground;
 	}
 }
+
+/*
+ * The map's own controls and attribution stay above any panel laid over its
+ * bottom. Outside the base layer, so it outranks the map library's stylesheet.
+ */
+.maplibregl-map .maplibregl-ctrl-bottom-left,
+.maplibregl-map .maplibregl-ctrl-bottom-right {
+	bottom: var(--map-inset-bottom, 0px);
+}

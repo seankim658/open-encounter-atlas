@@ -14,6 +14,9 @@ export interface Tick {
 
 export type Anchor = 'start' | 'middle' | 'end';
 
+/** The scrubber's margin either side of its track, which drawings lined up under it share. */
+export const SCRUBBER_PAD = 14;
+
 /** Average glyph widths at 11 px, for placing labels without measuring them. */
 export const CHAR_WIDTH = { sans: 6, mono: 6.7 } as const;
 

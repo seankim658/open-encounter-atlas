@@ -1,9 +1,19 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import type { Snippet } from 'svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
+
+	let { content }: { content?: Snippet } = $props();
+
+	// Views fixed below the header, such as the full-screen replay, start where it ends.
+	let height = $state(0);
+	$effect(() => {
+		document.documentElement.style.setProperty('--site-header-height', `${String(height)}px`);
+	});
 </script>
 
 <header
+	bind:offsetHeight={height}
 	class="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-8"
 >
 	<a
@@ -17,5 +27,8 @@
 		</svg>
 		Open Encounter Atlas
 	</a>
+	{#if content}
+		<div class="flex min-w-0 flex-1 items-center gap-3">{@render content()}</div>
+	{/if}
 	<ThemeToggle />
 </header>

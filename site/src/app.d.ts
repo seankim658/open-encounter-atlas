@@ -5,7 +5,10 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** The replay's full-screen view was opened from its page, so going back closes it. */
+			fullScreenFromPage?: boolean;
+		}
 		// interface Platform {}
 	}
 }
