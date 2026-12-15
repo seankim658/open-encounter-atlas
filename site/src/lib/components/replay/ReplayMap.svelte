@@ -48,9 +48,10 @@
 		config,
 		dataBase,
 		fill = false,
-		bottomInset = 0,
+		inset = {},
 		covered = new CoveredBoxes(),
-		controls
+		leading,
+		trailing
 	}: {
 		replay: ReplayState;
 		view: EventView;
@@ -60,12 +61,14 @@
 		dataBase: URL;
 		/** Fill the element the map is placed in, as the full-screen view does, rather than a card. */
 		fill?: boolean;
-		/** Pixels at the bottom of the map that a panel covers, kept clear of what the map centres. */
-		bottomInset?: number;
+		/** Pixels at each side of the map that panels cover, kept clear of what the map centres. */
+		inset?: { bottom?: number; right?: number };
 		/** Boxes of controls and panels laid over the map, which its labels keep clear of. */
 		covered?: CoveredBoxes;
-		/** Buttons shown beside the follow buttons. */
-		controls?: Snippet;
+		/** Buttons shown before the follow buttons. */
+		leading?: Snippet;
+		/** Buttons shown after the follow buttons. */
+		trailing?: Snippet;
 	} = $props();
 
 	// The map never zooms in past the point where a street fills the screen.
@@ -151,7 +154,7 @@
 
 	// What the map centres on sits in the part no panel covers, and its own controls stay above it.
 	$effect(() => {
-		map?.setPadding({ top: 0, right: 0, bottom: bottomInset, left: 0 });
+		map?.setPadding({ top: 0, right: inset.right ?? 0, bottom: inset.bottom ?? 0, left: 0 });
 	});
 
 	// Zooming while following keeps the aircraft at the centre rather than under the pointer.
@@ -293,7 +296,8 @@
 <section
 	{@attach covered.frame}
 	aria-label="Map of the aircraft tracks"
-	style:--map-inset-bottom="{bottomInset}px"
+	style:--map-inset-bottom="{inset.bottom ?? 0}px"
+	style:--map-inset-right="{inset.right ?? 0}px"
 	class={[
 		'theme-light relative overflow-hidden bg-ground',
 		fill
@@ -338,7 +342,7 @@
 				{@attach covered.cover}
 				class={['absolute right-3 flex items-center gap-2', fill ? 'top-3' : 'bottom-8']}
 			>
-				{@render controls?.()}
+				{@render leading?.()}
 				<ToggleGroup.Root
 					type="single"
 					variant="outline"
@@ -361,6 +365,7 @@
 						</ToggleGroup.Item>
 					{/each}
 				</ToggleGroup.Root>
+				{@render trailing?.()}
 			</div>
 			{#if showInset && maplibre && baseStyle && palette}
 				<InsetMap

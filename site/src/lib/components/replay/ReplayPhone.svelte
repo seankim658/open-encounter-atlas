@@ -89,7 +89,7 @@
 		dataBase={base}
 		fill
 		{covered}
-		bottomInset={sheetHeight}
+		inset={{ bottom: sheetHeight }}
 	/>
 	<section
 		{@attach covered.cover}

@@ -24,7 +24,7 @@
 		config: DetectionConfig;
 	} = $props();
 
-	const HEIGHT = 96;
+	const HEIGHT = 150;
 	const TOP = 4;
 	// The range drawn when no point of the window has an altitude.
 	const NO_ALTITUDES: [number, number] = [0, 1000];
@@ -48,8 +48,7 @@
 			shown
 		) ?? NO_ALTITUDES
 	);
-	// The strip is short, so it labels every other altitude tick.
-	const ticks = $derived(altitudeTicks(range).filter((_, index) => index % 2 === 0));
+	const ticks = $derived(altitudeTicks(range));
 	const x = $derived(linear([shown.start, shown.end], [SCRUBBER_PAD, width - SCRUBBER_PAD]));
 	const y = $derived(linear(range, [TOP + HEIGHT, TOP]));
 	const inWindow = (time: number) => time >= shown.start && time <= shown.end;

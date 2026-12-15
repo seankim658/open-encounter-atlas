@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
-	import Minimize2 from '@lucide/svelte/icons/minimize-2';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -112,9 +111,6 @@
 			<span class="text-border" aria-hidden="true">/</span>
 			<span class="truncate font-medium">{headline(replay.view)}</span>
 		</nav>
-		<Button variant="outline" class="ml-auto h-9 px-3 text-sm" onclick={exitFullScreen}>
-			<Minimize2 />Exit full screen
-		</Button>
 	{/if}
 {/snippet}
 
@@ -159,7 +155,7 @@
 							config={replay.config}
 							dataBase={data.base}
 						>
-							{#snippet controls()}
+							{#snippet leading()}
 								{#if wide.current}
 									<Button
 										variant="outline"

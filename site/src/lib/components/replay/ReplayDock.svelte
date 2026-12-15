@@ -1,5 +1,7 @@
 <script lang="ts">
 	import ChartLine from '@lucide/svelte/icons/chart-line';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { slide } from 'svelte/transition';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { DetectionConfig } from '#lib/data/detection-config.js';
@@ -29,6 +31,8 @@
 		altitude: boolean;
 	} = $props();
 
+	const reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
+	const duration = $derived(reducedMotion.current ? 0 : 220);
 	const limit = $derived(config.ra.cpa_max_gap_seconds);
 	const threat = $derived(measuredThreat(view));
 	const relative = $derived(relativeLabel(replay.now, view));
@@ -70,7 +74,7 @@
 	</div>
 	<Scrubber {replay} {view} {tracks} {config} />
 	{#if altitude}
-		<div class="mt-0.5 border-t border-rule pt-1.5">
+		<div class="mt-0.5 border-t border-rule pt-1.5" transition:slide={{ duration }}>
 			<AltitudeStrip {replay} {view} {tracks} {config} />
 		</div>
 	{/if}

@@ -1,6 +1,9 @@
 <script lang="ts">
+	import Minimize2 from '@lucide/svelte/icons/minimize-2';
 	import PanelRightClose from '@lucide/svelte/icons/panel-right-close';
 	import PanelRightOpen from '@lucide/svelte/icons/panel-right-open';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { fly } from 'svelte/transition';
 	import Attribution from '#lib/components/site/Attribution.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { DetectionConfig } from '#lib/data/detection-config.js';
@@ -44,10 +47,15 @@
 		onexit: () => void;
 	} = $props();
 
-	// The dock floats this far from the map's edges.
-	const DOCK_MARGIN = 16;
+	// The dock and the details panel float this far from the map's edges.
+	const MARGIN = 16;
+	const PANEL_WIDTH = 384;
+	// The panel starts below the buttons at the top of the map.
+	const PANEL_TOP = 64;
 
 	const covered = new CoveredBoxes();
+	const reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
+	const duration = $derived(reducedMotion.current ? 0 : 220);
 	let details = $state(true);
 	let altitude = $state(true);
 	let dockHeight = $state(0);
@@ -61,64 +69,63 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div
-	class="fixed inset-x-0 bottom-0 z-40 flex bg-background"
-	style:top="var(--site-header-height, 0px)"
->
-	<div class="relative min-w-0 flex-1">
-		<ReplayMap
-			{replay}
-			{view}
-			{tracks}
-			{edges}
-			{config}
-			dataBase={base}
-			fill
-			{covered}
-			bottomInset={dockHeight + DOCK_MARGIN}
-		>
-			{#snippet controls()}
-				{#if !details}
-					<Button
-						variant="outline"
-						class="h-9 bg-card px-3 text-sm shadow-md"
-						onclick={() => {
-							details = true;
-						}}
-					>
-						<PanelRightOpen />Details
-					</Button>
-				{/if}
-			{/snippet}
-		</ReplayMap>
-		<div
-			{@attach covered.cover}
-			bind:offsetHeight={dockHeight}
-			class="absolute"
-			style:inset-inline="{DOCK_MARGIN}px"
-			style:bottom="{DOCK_MARGIN}px"
-		>
-			<ReplayDock {replay} {view} {tracks} {config} bind:altitude />
-		</div>
+<!-- The map always fills the view, so the buttons on it never move. The details panel slides
+	in over the map's right side below them, and the dock narrows to leave it room. -->
+<div class="fixed inset-x-0 bottom-0 z-40 bg-background" style:top="var(--site-header-height, 0px)">
+	<ReplayMap
+		{replay}
+		{view}
+		{tracks}
+		{edges}
+		{config}
+		dataBase={base}
+		fill
+		{covered}
+		inset={{ bottom: dockHeight + MARGIN, right: details ? PANEL_WIDTH + MARGIN : 0 }}
+	>
+		{#snippet leading()}
+			<Button variant="outline" class="h-9 bg-card px-3 text-sm shadow-md" onclick={onexit}>
+				<Minimize2 />Exit full screen
+			</Button>
+		{/snippet}
+		{#snippet trailing()}
+			<Button
+				variant="outline"
+				class="size-9 bg-card shadow-md"
+				aria-label="Event details"
+				aria-expanded={details}
+				aria-controls="replay-details"
+				onclick={() => {
+					details = !details;
+				}}
+			>
+				{#if details}<PanelRightClose />{:else}<PanelRightOpen />{/if}
+			</Button>
+		{/snippet}
+	</ReplayMap>
+	<div
+		{@attach covered.cover}
+		bind:offsetHeight={dockHeight}
+		class="absolute motion-safe:transition-[right] motion-safe:duration-200"
+		style:left="{MARGIN}px"
+		style:right="{details ? PANEL_WIDTH + 2 * MARGIN : MARGIN}px"
+		style:bottom="{MARGIN}px"
+	>
+		<ReplayDock {replay} {view} {tracks} {config} bind:altitude />
 	</div>
 	{#if details}
 		<aside
+			{@attach covered.cover}
+			id="replay-details"
 			aria-label="Event details"
-			class="flex w-[400px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-border p-4"
+			class="absolute flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-[10px] border border-border bg-background p-4 shadow-lg"
+			style:top="{PANEL_TOP}px"
+			style:right="{MARGIN}px"
+			style:bottom="{MARGIN}px"
+			style:width="{PANEL_WIDTH}px"
+			transition:fly={{ x: PANEL_WIDTH + MARGIN, duration, opacity: 1 }}
 		>
-			<div class="flex items-start justify-between gap-3">
-				<EventHeading {view} compact />
-				<Button
-					variant="outline"
-					class="size-9 shrink-0"
-					aria-label="Hide details"
-					onclick={() => {
-						details = false;
-					}}
-				>
-					<PanelRightClose />
-				</Button>
-			</div>
+			<EventHeading {view} compact />
 			<ClosestApproachCard {view} {config} />
 			<AdvisoryTable
 				{view}
