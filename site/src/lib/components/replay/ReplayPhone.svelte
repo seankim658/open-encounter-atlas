@@ -1,6 +1,5 @@
 <script lang="ts">
 	import ChartLine from '@lucide/svelte/icons/chart-line';
-	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import Attribution from '#lib/components/site/Attribution.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { DetectionConfig } from '#lib/data/detection-config.js';
@@ -12,6 +11,7 @@
 	import { nameOf, type EventView } from '#lib/replay/event-view.js';
 	import { apartAt, measuredThreat } from '#lib/replay/readouts.js';
 	import type { ReplayState } from '#lib/replay/replay-state.svelte.js';
+	import { clampTop, settlesOpen } from '#lib/replay/sheet.js';
 	import { relativeLabel } from '#lib/replay/timeline.js';
 	import type { TrackEdge } from '#lib/replay/track-edges.js';
 	import type { Track } from '#lib/replay/track.js';
@@ -61,7 +61,19 @@
 	let open = $state(false);
 	let altitude = $state(false);
 	let frameHeight = $state(0);
-	let sheetHeight = $state(0);
+	// The sheet's handle and title, and its controls, show while it is down.
+	let headerHeight = $state(0);
+	let controlsHeight = $state(0);
+	const collapsedHeight = $derived(headerHeight + controlsHeight);
+	// The sheet's top while a finger drags it, or null when it rests open or closed.
+	let dragTop: number | null = $state(null);
+	let drag: { startY: number; startTop: number; y: number; time: number; velocity: number } | null =
+		null;
+	const span = $derived({
+		open: Math.round(frameHeight * OPEN_MAP_SHARE),
+		closed: Math.max(0, frameHeight - collapsedHeight)
+	});
+	const top = $derived(dragTop ?? (open ? span.open : span.closed));
 	const limit = $derived(config.ra.cpa_max_gap_seconds);
 	const own = $derived(view.aircraft[0]);
 	const threat = $derived(measuredThreat(view));
@@ -70,8 +82,43 @@
 
 	holdPageStill();
 
-	function toggle(): void {
-		open = !open;
+	// Movement under this many pixels is a tap, not a drag.
+	const TAP_SLOP = 6;
+
+	function onPointerDown(pointer: PointerEvent): void {
+		if (pointer.button !== 0) return;
+		drag = {
+			startY: pointer.clientY,
+			startTop: top,
+			y: pointer.clientY,
+			time: pointer.timeStamp,
+			velocity: 0
+		};
+		(pointer.currentTarget as HTMLElement).setPointerCapture(pointer.pointerId);
+	}
+
+	function onPointerMove(pointer: PointerEvent): void {
+		if (drag === null) return;
+		const moved = pointer.clientY - drag.startY;
+		if (dragTop === null && Math.abs(moved) < TAP_SLOP) return;
+		const elapsed = pointer.timeStamp - drag.time;
+		if (elapsed > 0) drag.velocity = (pointer.clientY - drag.y) / elapsed;
+		drag.y = pointer.clientY;
+		drag.time = pointer.timeStamp;
+		dragTop = clampTop(drag.startTop + moved, span);
+	}
+
+	function onPointerUp(): void {
+		if (drag === null) return;
+		if (dragTop === null) open = !open;
+		else open = settlesOpen(dragTop, drag.velocity, span);
+		drag = null;
+		dragTop = null;
+	}
+
+	function onPointerCancel(): void {
+		drag = null;
+		dragTop = null;
 	}
 </script>
 
@@ -89,56 +136,53 @@
 		dataBase={base}
 		fill
 		{covered}
-		inset={{ bottom: sheetHeight }}
+		inset={{ bottom: frameHeight - top }}
 	/>
 	<section
 		{@attach covered.cover}
-		bind:offsetHeight={sheetHeight}
 		aria-label="Replay controls and event details"
 		class={[
-			'absolute inset-x-0 bottom-0 flex flex-col rounded-t-[14px] border-t border-border bg-card shadow-[0_-6px_20px_rgba(0,0,0,0.18)]',
-			open && 'overflow-y-auto overscroll-contain'
+			'absolute inset-x-0 bottom-0 flex flex-col overflow-x-hidden overscroll-contain rounded-t-[14px] border-t border-border bg-card shadow-[0_-6px_20px_rgba(0,0,0,0.18)]',
+			open && dragTop === null ? 'overflow-y-auto' : 'overflow-y-hidden',
+			dragTop === null &&
+				'motion-safe:transition-[top] motion-safe:duration-200 motion-safe:ease-out'
 		]}
-		style:top={open ? `${String(Math.round(frameHeight * OPEN_MAP_SHARE))}px` : undefined}
-		style:max-height="{frameHeight}px"
+		style:top="{top}px"
 	>
-		<!-- Pulled up, the sheet scrolls under its handle and title. -->
-		<div class="sticky top-0 z-10 shrink-0 rounded-t-[14px] bg-card px-4 pb-2.5">
-			<!-- The handle is a larger target for a thumb. The Details button does the same for the
-				keyboard and screen readers, so the handle stays out of their way. -->
+		<!-- Dragging the handle or the title moves the sheet; a tap opens or closes it. Pulled
+			up, the sheet scrolls under them. -->
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div
+			bind:offsetHeight={headerHeight}
+			class="sticky top-0 z-10 shrink-0 cursor-grab touch-none rounded-t-[14px] bg-card px-4 pb-2.5 select-none active:cursor-grabbing"
+			onpointerdown={onPointerDown}
+			onpointermove={onPointerMove}
+			onpointerup={onPointerUp}
+			onpointercancel={onPointerCancel}
+		>
+			<!-- Keyboards and screen readers open and close the sheet with this button. Taps
+				and drags are handled above, so its own click acts only for a key press. -->
 			<button
 				type="button"
-				tabindex="-1"
-				aria-hidden="true"
-				class="-mx-4 flex h-6 w-[calc(100%+2rem)] items-center justify-center"
-				onclick={toggle}
+				class="-mx-4 flex h-6 w-[calc(100%+2rem)] items-center justify-center rounded-t-[14px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+				aria-expanded={open}
+				aria-controls="replay-sheet-details"
+				aria-label={open ? 'Hide the details' : 'Show the details'}
+				onclick={(click) => {
+					if (click.detail === 0) open = !open;
+				}}
 			>
 				<span class="h-1 w-10 rounded-full bg-input"></span>
 			</button>
-			<div class="flex items-start justify-between gap-2">
-				<div class="min-w-0">
-					<p class="truncate text-[15px] font-semibold">
-						{own ? nameOf(own) : view.event.address}{firstAdvisory ? ` · ${firstAdvisory}` : ''}
-					</p>
-					<p class="text-xs text-muted-foreground">
-						{shortDate(view.event.date)} · first advisory {utcClock(view.event.start_utc)} UTC
-					</p>
-				</div>
-				<Button
-					variant="outline"
-					class="h-9 shrink-0 px-2.5 text-[13px]"
-					aria-expanded={open}
-					aria-controls="replay-sheet-details"
-					onclick={toggle}
-				>
-					{open ? 'Less' : 'Details'}<ChevronUp
-						class={['transition-transform', open && 'rotate-180']}
-					/>
-				</Button>
-			</div>
+			<p class="truncate text-[15px] font-semibold">
+				{own ? nameOf(own) : view.event.address}{firstAdvisory ? ` · ${firstAdvisory}` : ''}
+			</p>
+			<p class="text-xs text-muted-foreground">
+				{shortDate(view.event.date)} · first advisory {utcClock(view.event.start_utc)} UTC
+			</p>
 		</div>
-		<div class="flex shrink-0 flex-col gap-2.5 px-4 pb-3">
-			<PlaybackButtons {replay} />
+		<div bind:offsetHeight={controlsHeight} class="flex shrink-0 flex-col gap-2.5 px-4 pb-3">
+			<PlaybackButtons {replay} compact />
 			<div>
 				<div class="flex items-baseline justify-between gap-2">
 					<span class="font-mono text-lg font-medium">
@@ -172,10 +216,10 @@
 				<AltitudeStrip {replay} {view} {tracks} {config} />
 			{/if}
 		</div>
-		{#if open}
+		{#if open || dragTop !== null}
 			<div
 				id="replay-sheet-details"
-				class="flex flex-col gap-4 border-t border-rule bg-background px-4 py-4"
+				class="flex touch-pan-y flex-col gap-4 border-t border-rule bg-background px-4 py-4"
 			>
 				<EventHeading {view} compact />
 				<ClosestApproachCard {view} {config} />

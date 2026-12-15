@@ -90,6 +90,7 @@
 	let shownBounds: Bounds | null = $state.raw(null);
 
 	const wide = new MediaQuery('min-width: 1024px');
+	const phone = new MediaQuery('max-width: 639px');
 	// The full-screen view has the sidebar and dock for this, so it leaves the inset out.
 	const showInset = $derived(wide.current && !fill);
 	const reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
@@ -205,7 +206,9 @@
 		}
 		made.touchZoomRotate.disableRotation();
 		made.keyboard.disableRotation();
-		made.addControl(new library.ScaleControl({ unit: 'nautical', maxWidth: 120 }), 'bottom-left');
+		// On a phone's full-screen map the attribution can wrap onto the scale, so it moves up top.
+		const scaleCorner = fill && phone.current ? 'top-left' : 'bottom-left';
+		made.addControl(new library.ScaleControl({ unit: 'nautical', maxWidth: 120 }), scaleCorner);
 		watch(made);
 		made.on('load', () => {
 			maplibre = library;

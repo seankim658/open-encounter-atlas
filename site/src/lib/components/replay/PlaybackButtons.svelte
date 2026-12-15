@@ -9,10 +9,11 @@
 	import { SPEEDS } from '#lib/replay/timeline.js';
 	import { TOGGLE_ITEM } from './toggle-item';
 
-	let { replay }: { replay: ReplayState } = $props();
+	let { replay, compact = false }: { replay: ReplayState; compact?: boolean } = $props();
 </script>
 
-<div class="flex flex-wrap items-center gap-2">
+<!-- Compact, the buttons are narrower so they share one row on a phone. -->
+<div class={['flex items-center', compact ? 'gap-1.5' : 'flex-wrap gap-2']}>
 	<Button
 		variant="outline"
 		class="size-11"
@@ -24,7 +25,7 @@
 		<SkipBack />
 	</Button>
 	<Button
-		class="h-11 min-w-26 px-4 text-sm"
+		class={['h-11 px-4 text-sm', compact ? 'min-w-0 flex-1' : 'min-w-26']}
 		onclick={() => {
 			replay.toggle();
 		}}
@@ -52,7 +53,12 @@
 		}}
 	>
 		{#each SPEEDS as speed (speed)}
-			<ToggleGroup.Item value={String(speed)} class={TOGGLE_ITEM}>{speed}×</ToggleGroup.Item>
+			<ToggleGroup.Item
+				value={String(speed)}
+				class={[TOGGLE_ITEM, compact && 'h-11 min-w-10 px-2']}
+			>
+				{speed}×
+			</ToggleGroup.Item>
 		{/each}
 	</ToggleGroup.Root>
 </div>
