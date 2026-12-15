@@ -74,6 +74,12 @@
 		closed: Math.max(0, frameHeight - collapsedHeight)
 	});
 	const top = $derived(dragTop ?? (open ? span.open : span.closed));
+	let sheet: HTMLElement | undefined = $state();
+
+	// A closed sheet shows its controls from the top, however far it was scrolled while open.
+	$effect(() => {
+		if (!open && sheet !== undefined) sheet.scrollTop = 0;
+	});
 	const limit = $derived(config.ra.cpa_max_gap_seconds);
 	const own = $derived(view.aircraft[0]);
 	const threat = $derived(measuredThreat(view));
@@ -140,6 +146,7 @@
 	/>
 	<section
 		{@attach covered.cover}
+		bind:this={sheet}
 		aria-label="Replay controls and event details"
 		class={[
 			'absolute inset-x-0 bottom-0 flex flex-col overflow-x-hidden overscroll-contain rounded-t-[14px] border-t border-border bg-card shadow-[0_-6px_20px_rgba(0,0,0,0.18)]',
