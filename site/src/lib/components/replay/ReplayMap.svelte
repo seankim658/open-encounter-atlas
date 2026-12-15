@@ -66,9 +66,15 @@
 	let problem: string | null = $state(null);
 	let basemapMissing = $state(false);
 	let following = $state(true);
+	// Gliding back to the pair after the visitor has panned away, before following again.
+	let returning = $state(false);
 	let shownBounds: Bounds | null = $state.raw(null);
 
 	const wide = new MediaQuery('min-width: 1024px');
+	const reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
+	// Each frame of the glide back covers this share of the distance left, about half a second.
+	const GLIDE_SHARE = 0.2;
+	const GLIDE_DONE_PX = 1;
 	const limit = $derived(config.ra.cpa_max_gap_seconds);
 	const mapTracks = $derived(
 		new Map([...tracks].map(([address, track]) => [address, new MapTrack(track, limit)]))
@@ -183,8 +189,39 @@
 		});
 		made.on('dragstart', (event) => {
 			// A drag by the visitor, not one the map makes itself, stops following.
-			if (event.originalEvent !== undefined) following = false;
+			if (event.originalEvent !== undefined) {
+				following = false;
+				returning = false;
+			}
 		});
+	}
+
+	/**
+	 * Move the map back to the pair over a few frames, then follow it again.
+	 * Each frame aims at where the pair is then, so the glide ends on them
+	 * even while the replay plays.
+	 */
+	function followAgain(): void {
+		if (reducedMotion.current) {
+			following = true;
+			return;
+		}
+		returning = true;
+		const glide = (): void => {
+			if (!returning || map === undefined) return;
+			const target = followCentre(view, mapTracks, replay.now);
+			const here = map.project(map.getCenter());
+			const there = target === null ? here : map.project([target[0], target[1]]);
+			const [dx, dy] = [there.x - here.x, there.y - here.y];
+			if (Math.hypot(dx, dy) <= GLIDE_DONE_PX) {
+				returning = false;
+				following = true;
+				return;
+			}
+			map.jumpTo({ center: map.unproject([here.x + dx * GLIDE_SHARE, here.y + dy * GLIDE_SHARE]) });
+			requestAnimationFrame(glide);
+		};
+		requestAnimationFrame(glide);
 	}
 
 	async function loadBasemap(): Promise<Basemap | null> {
@@ -242,12 +279,8 @@
 					The basemap could not be loaded, so the tracks are drawn without the ground.
 				</p>
 			{/if}
-			{#if !following}
-				<Button
-					size="sm"
-					class="absolute right-3 bottom-8 shadow-md"
-					onclick={() => (following = true)}
-				>
+			{#if !following && !returning}
+				<Button size="sm" class="absolute right-3 bottom-8 shadow-md" onclick={followAgain}>
 					Follow the pair
 				</Button>
 			{/if}
