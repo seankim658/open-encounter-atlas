@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import type { DetectionConfig } from '#lib/data/detection-config.js';
 	import type { AircraftRow } from '#lib/data/published-columns.js';
 	import { positionParts, utcClock, wholeNumber } from '#lib/format.js';
@@ -76,8 +77,10 @@
 					{#if registry === null}
 						{row.registration}
 					{:else}
-						<a href={registry} rel="external noopener">
-							{row.registration}<span class="sr-only">, FAA registry entry</span>
+						<a href={registry} target="_blank" rel="external noopener noreferrer">
+							{row.registration}<span class="sr-only">
+								, FAA registry entry, opens in a new tab
+							</span>
 						</a>
 					{/if}
 				</dd>
@@ -114,15 +117,17 @@
 				{@render record(aircraft)}
 				{@render coverage(aircraft)}
 				{#if aircraft.role === 'threat' && view.partner?.address === aircraft.address}
-					<a
+					<Button
 						href={resolve(
 							'/[date=date]/[address=address]/[time=time]',
 							eventParams(view.partner.event_key)
 						)}
-						class="text-[13px]"
+						variant="outline"
+						size="sm"
+						class="mt-1.5 h-9 text-[13px]"
 					>
 						Replay its own advisory, {utcClock(view.partner.start_utc, 1)}
-					</a>
+					</Button>
 				{:else if aircraft.role === 'threat' && !aircraft.clipped}
 					<p class="text-[13px] text-ink-soft">Its track is not in the clipped data.</p>
 				{/if}
