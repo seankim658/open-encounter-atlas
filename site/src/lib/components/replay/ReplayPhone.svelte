@@ -201,22 +201,32 @@
 			<Scrubber {replay} {view} {tracks} {config} />
 			<div class="flex items-center gap-2">
 				<WindowToggle {replay} />
-				<Button
-					variant="outline"
-					class={['ml-auto h-8.5 px-3 text-[13px]', altitude && 'bg-secondary']}
-					aria-pressed={altitude}
-					onclick={() => {
-						altitude = !altitude;
-					}}
-				>
-					<ChartLine />Altitude
-				</Button>
+				<!-- Pulled up, the sheet always shows the altitude, so the button is for the map view. -->
+				{#if !open}
+					<Button
+						variant="outline"
+						class={['ml-auto h-8.5 px-3 text-[13px]', altitude && 'bg-secondary']}
+						aria-pressed={altitude}
+						onclick={() => {
+							altitude = !altitude;
+						}}
+					>
+						<ChartLine />Altitude
+					</Button>
+				{/if}
 			</div>
 			{#if altitude}
 				<AltitudeStrip {replay} {view} {tracks} {config} />
 			{/if}
 		</div>
 		{#if open || dragTop !== null}
+			<!-- Below the controls rather than in them, so their height, which sets where the
+				closed sheet rests, stays the same while a finger drags it. -->
+			{#if !altitude}
+				<div class="shrink-0 bg-card px-4 pb-3">
+					<AltitudeStrip {replay} {view} {tracks} {config} />
+				</div>
+			{/if}
 			<div
 				id="replay-sheet-details"
 				class="flex touch-pan-y flex-col gap-4 border-t border-rule bg-background px-4 py-4"
