@@ -38,6 +38,7 @@
 	import type { Track } from '#lib/replay/track.js';
 	import InsetMap from './InsetMap.svelte';
 	import MapOverlay from './MapOverlay.svelte';
+	import { CoveredBoxes } from '#lib/replay/covered-boxes.svelte.js';
 
 	let {
 		replay,
@@ -67,6 +68,7 @@
 	let palette: MapPalette | undefined = $state.raw();
 	let problem: string | null = $state(null);
 	let basemapMissing = $state(false);
+	const covered = new CoveredBoxes();
 	// The aircraft the map keeps at its centre, or null once the visitor has panned away.
 	let followed: FollowTarget | null = $state('advisory');
 	// Gliding to the followed aircraft, before keeping it at the centre.
@@ -268,6 +270,7 @@
 	the header and headline, and below it for the scrubber, so both are seen
 	together without scrolling. -->
 <section
+	data-map-frame
 	aria-label="Map of the aircraft tracks"
 	class="relative h-[clamp(260px,calc(100dvh-480px),380px)] overflow-hidden rounded-lg border border-border bg-ground sm:h-[clamp(320px,calc(100dvh-340px),640px)]"
 >
@@ -278,22 +281,30 @@
 				Loading the map…
 			</p>
 		{:else}
-			<MapOverlay {map} aircraft={markers} {closest} />
-			<p
-				class="absolute top-3 left-3 m-0 hidden rounded-md bg-card/90 px-2 py-1 text-xs text-ink-soft sm:block"
+			<MapOverlay {map} aircraft={markers} {closest} covered={covered.all} />
+			<!-- The notes stay at the top, clear of the closest-approach label and the follow buttons. -->
+			<div
+				class="pointer-events-none absolute top-3 right-3 left-3 flex flex-col items-start gap-1.5 sm:right-[174px]"
 			>
-				Faint: still to fly · break: no data{edges.length > 0
-					? ' · ring: data starts or stops'
-					: ''}
-			</p>
-			{#if basemapMissing}
 				<p
-					class="absolute bottom-8 left-1/2 m-0 -translate-x-1/2 rounded-md bg-card/90 px-2 py-1 text-xs text-ink-soft"
+					{@attach covered.cover}
+					class="m-0 hidden rounded-md bg-card/90 px-2 py-1 text-xs text-ink-soft sm:block"
 				>
-					The basemap could not be loaded, so the tracks are drawn without the ground.
+					Faint: still to fly · break: no data{edges.length > 0
+						? ' · ring: data starts or stops'
+						: ''}
 				</p>
-			{/if}
+				{#if basemapMissing}
+					<p
+						{@attach covered.cover}
+						class="m-0 rounded-md bg-card/90 px-2 py-1 text-xs text-ink-soft"
+					>
+						The basemap could not be loaded, so the tracks are drawn without the ground.
+					</p>
+				{/if}
+			</div>
 			<ToggleGroup.Root
+				{@attach covered.cover}
 				type="single"
 				variant="outline"
 				size="sm"
@@ -316,7 +327,15 @@
 				{/each}
 			</ToggleGroup.Root>
 			{#if wide.current && maplibre && baseStyle && palette}
-				<InsetMap {maplibre} {baseStyle} {palette} {view} tracks={mapTracks} frame={shownBounds} />
+				<InsetMap
+					{maplibre}
+					{baseStyle}
+					{palette}
+					{view}
+					tracks={mapTracks}
+					frame={shownBounds}
+					cover={covered.cover}
+				/>
 			{/if}
 		{/if}
 	{:else}

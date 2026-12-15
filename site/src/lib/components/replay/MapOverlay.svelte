@@ -14,11 +14,14 @@
 	let {
 		map,
 		aircraft,
-		closest
+		closest,
+		covered
 	}: {
 		map: MapLibreMap;
 		aircraft: { aircraft: Aircraft; marker: Marker }[];
 		closest: { line: readonly [LngLat, LngLat]; time: string; values: string } | null;
+		/** Boxes that controls and notes laid over the map cover. */
+		covered: readonly Box[];
 	} = $props();
 
 	const LEADER_START = 10;
@@ -74,7 +77,7 @@
 		const { box, place } = closestApproachLabel(
 			[first, second],
 			size,
-			placed.flatMap(aircraftBoxes),
+			[...placed.flatMap(aircraftBoxes), ...covered],
 			LABEL_GAP,
 			closestPlace
 		);
