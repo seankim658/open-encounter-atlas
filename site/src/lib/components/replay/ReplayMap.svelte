@@ -71,6 +71,8 @@
 		trailing?: Snippet;
 	} = $props();
 
+	// The map's buttons sit this far in from its edge, or from a panel covering its right side.
+	const CONTROLS_MARGIN = 12;
 	// The map never zooms in past the point where a street fills the screen.
 	const MAX_ZOOM = 16;
 	// With no drawn point at all, the map shows the contiguous United States.
@@ -343,7 +345,11 @@
 			</div>
 			<div
 				{@attach covered.cover}
-				class={['absolute right-3 flex items-center gap-2', fill ? 'top-3' : 'bottom-8']}
+				class={[
+					'absolute flex items-center gap-2 motion-safe:transition-[right] motion-safe:duration-200',
+					fill ? 'top-3' : 'bottom-8'
+				]}
+				style:right="{(inset.right ?? 0) + CONTROLS_MARGIN}px"
 			>
 				{@render leading?.()}
 				<ToggleGroup.Root

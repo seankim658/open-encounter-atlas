@@ -50,8 +50,6 @@
 	// The dock and the details panel float this far from the map's edges.
 	const MARGIN = 16;
 	const PANEL_WIDTH = 384;
-	// The panel starts below the buttons at the top of the map.
-	const PANEL_TOP = 64;
 
 	const covered = new CoveredBoxes();
 	const reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
@@ -69,8 +67,8 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<!-- The map always fills the view, so the buttons on it never move. The details panel slides
-	in over the map's right side below them, and the dock narrows to leave it room. -->
+<!-- The map always fills the view. The details panel slides in over its right side, the full
+	height of the view, and the map's buttons and the dock move over to leave it room. -->
 <div class="fixed inset-x-0 bottom-0 z-40 bg-background" style:top="var(--site-header-height, 0px)">
 	<ReplayMap
 		{replay}
@@ -119,7 +117,7 @@
 			id="replay-details"
 			aria-label="Event details"
 			class="absolute flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-[10px] border border-border bg-background p-4 shadow-lg"
-			style:top="{PANEL_TOP}px"
+			style:top="{MARGIN}px"
 			style:right="{MARGIN}px"
 			style:bottom="{MARGIN}px"
 			style:width="{PANEL_WIDTH}px"

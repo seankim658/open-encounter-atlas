@@ -164,7 +164,12 @@
 </script>
 
 <div class="relative" bind:clientWidth={width}>
-	<svg viewBox="0 0 {width} 92" class="block h-auto w-full overflow-visible" aria-hidden="true">
+	<svg
+		viewBox="0 0 {width} 92"
+		height="92"
+		class="block w-full overflow-visible"
+		aria-hidden="true"
+	>
 		<defs>
 			<pattern
 				id="gap-hatch"

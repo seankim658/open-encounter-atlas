@@ -29,7 +29,8 @@
 	// The range drawn when no point of the window has an altitude.
 	const NO_ALTITUDES: [number, number] = [0, 1000];
 
-	// Drawn as wide as the scrubber above it, on the same time scale.
+	// Drawn as wide as the scrubber above it, on the same time scale. Its height is fixed, so it
+	// never changes once its width is measured, which a slide opening it would show as a jump.
 	let width = $state(860);
 	const limit = $derived(config.ra.cpa_max_gap_seconds);
 	const shown = $derived(replay.window);
@@ -61,7 +62,8 @@
 <div bind:clientWidth={width}>
 	<svg
 		viewBox="0 0 {width} {HEIGHT + 2 * TOP}"
-		class="block h-auto w-full"
+		height={HEIGHT + 2 * TOP}
+		class="block w-full"
 		role="img"
 		aria-label="Altitude of each aircraft against time, on the scrubber's time scale, from {ticks[0]
 			?.label ?? range[0]} to {ticks.at(-1)?.label ?? range[1]} ft"
