@@ -18,7 +18,8 @@ import { separation, type Fix, type Separation } from './geometry';
 /** The clip columns a track reads. */
 export type TrackPoint = Pick<ClipRow, 'time_utc' | 'lat' | 'lon' | 'baro_altitude_ft'>;
 
-type AltitudePoint = TrackPoint & { baro_altitude_ft: number };
+/** A clip point with a barometric altitude, the only kind a drawn line passes through. */
+export type AltitudePoint = TrackPoint & { baro_altitude_ft: number };
 
 const MILLISECONDS_PER_SECOND = 1_000;
 
@@ -64,9 +65,9 @@ export class Track {
 	 * points with a barometric altitude, no two in a row more than
 	 * MAX_GAP_SECONDS apart. A run of one point is kept, to be drawn as a dot.
 	 */
-	runs(maxGapSeconds: number): TrackPoint[][] {
-		const runs: TrackPoint[][] = [];
-		let current: TrackPoint[] = [];
+	runs(maxGapSeconds: number): AltitudePoint[][] {
+		const runs: AltitudePoint[][] = [];
+		let current: AltitudePoint[] = [];
 		for (const point of this.#points) {
 			const previous = current.at(-1);
 			const tooFar =

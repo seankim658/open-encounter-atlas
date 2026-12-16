@@ -1,13 +1,15 @@
 /**
  * One aircraft's track as the replay map draws it at a moment: the line it
- * has flown, the line it has still to fly, and where it is.
+ * has flown, the line it has still to fly, and where it is. The flat map
+ * takes the lines' ground positions, and the 3D view takes them with their
+ * altitudes.
  *
  * The map draws only where Track.runs allows a line, so it shows no
  * aircraft inside a gap and joins no line across one.
  */
 
 import { bearingDeg } from './geometry';
-import type { Track, TrackPoint } from './track';
+import type { AltitudePoint, Track } from './track';
 
 /**
  * The trend is the altitude change over this long, centred on the moment shown, so it follows
@@ -23,13 +25,28 @@ const MS_PER_MINUTE = 60_000;
 /** A position as longitude then latitude, the order GeoJSON and MapLibre use. */
 export type LngLat = readonly [number, number];
 
+/** A position as longitude, latitude and barometric altitude in feet. */
+export type Position = readonly [number, number, number];
+
 /** South-west and north-east corners. */
 export type Bounds = readonly [LngLat, LngLat];
 
 /** Lines of two or more positions, and lone points to draw as dots. */
-export interface LineSet {
-	lines: LngLat[][];
-	dots: LngLat[];
+export interface LineSet<P = LngLat> {
+	lines: P[][];
+	dots: P[];
+}
+
+/** Where the aircraft was at one moment along a drawn line. */
+export interface TimedPosition {
+	time: number;
+	position: Position;
+}
+
+interface Placed {
+	lon: number;
+	lat: number;
+	altitudeFt: number;
 }
 
 export type Trend = 'climbing' | 'descending' | 'level';
@@ -45,7 +62,7 @@ export interface Marker {
 
 export class MapTrack {
 	readonly #track: Track;
-	readonly #runs: readonly TrackPoint[][];
+	readonly #runs: readonly AltitudePoint[][];
 
 	/** Draw TRACK, breaking its line at gaps over MAX_GAP_SECONDS. */
 	constructor(track: Track, maxGapSeconds: number) {
@@ -67,25 +84,27 @@ export class MapTrack {
 
 	/** Split the drawn lines at NOW into the part flown and the part still to fly. */
 	linesAt(now: number): { flown: LineSet; ahead: LineSet } {
-		const flown: LineSet = { lines: [], dots: [] };
-		const ahead: LineSet = { lines: [], dots: [] };
+		return this.#partsAt(now, lngLat);
+	}
+
+	/** Split the drawn lines at NOW as linesAt does, keeping each position's altitude. */
+	pathsAt(now: number): { flown: LineSet<Position>; ahead: LineSet<Position> } {
+		return this.#partsAt(now, position);
+	}
+
+	/** Return where the aircraft was at each whole STEP_MS of the clock along its drawn lines. */
+	fixesEvery(stepMs: number): TimedPosition[] {
+		const fixes: TimedPosition[] = [];
 		for (const run of this.#runs) {
-			const first = run[0];
-			const last = run.at(-1);
+			const first = run[0]?.time_utc;
+			const last = run.at(-1)?.time_utc;
 			if (first === undefined || last === undefined) continue;
-			if (run.length === 1) {
-				(first.time_utc <= now ? flown : ahead).dots.push(lngLat(first));
-			} else if (last.time_utc <= now) {
-				flown.lines.push(run.map(lngLat));
-			} else if (first.time_utc >= now) {
-				ahead.lines.push(run.map(lngLat));
-			} else {
-				const [before, after] = this.#splitAt(run, now);
-				flown.lines.push(before);
-				ahead.lines.push(after);
+			for (let time = Math.ceil(first / stepMs) * stepMs; time <= last; time += stepMs) {
+				const fix = this.#track.fixAt(time);
+				if (fix !== null) fixes.push({ time, position: position(fix) });
 			}
 		}
-		return { flown, ahead };
+		return fixes;
 	}
 
 	/** Return where the aircraft is drawn at NOW, or null when no line is drawn there. */
@@ -104,7 +123,7 @@ export class MapTrack {
 	}
 
 	/** Say whether the aircraft climbs, descends or holds level over the window about NOW in RUN. */
-	#trendAt(run: readonly TrackPoint[], now: number): Trend | null {
+	#trendAt(run: readonly AltitudePoint[], now: number): Trend | null {
 		const first = run[0]?.time_utc ?? now;
 		const last = run.at(-1)?.time_utc ?? now;
 		const from = Math.max(first, now - TREND_WINDOW_MS / 2);
@@ -118,13 +137,36 @@ export class MapTrack {
 		return 'level';
 	}
 
+	#partsAt<P>(now: number, place: (point: Placed) => P): { flown: LineSet<P>; ahead: LineSet<P> } {
+		const flown: LineSet<P> = { lines: [], dots: [] };
+		const ahead: LineSet<P> = { lines: [], dots: [] };
+		for (const run of this.#runs) {
+			const first = run[0];
+			const last = run.at(-1);
+			if (first === undefined || last === undefined) continue;
+			const placed = run.map(placedPoint);
+			if (run.length === 1) {
+				(first.time_utc <= now ? flown : ahead).dots.push(...placed.map(place));
+			} else if (last.time_utc <= now) {
+				flown.lines.push(placed.map(place));
+			} else if (first.time_utc >= now) {
+				ahead.lines.push(placed.map(place));
+			} else {
+				const [before, after] = this.#splitAt(run, placed, now);
+				flown.lines.push(before.map(place));
+				ahead.lines.push(after.map(place));
+			}
+		}
+		return { flown, ahead };
+	}
+
 	// Split RUN, which starts before NOW and ends after it, so both halves end at the aircraft.
-	#splitAt(run: readonly TrackPoint[], now: number): [LngLat[], LngLat[]] {
+	#splitAt(run: readonly AltitudePoint[], placed: Placed[], now: number): [Placed[], Placed[]] {
 		const firstAfter = run.findIndex((point) => point.time_utc > now);
-		const before = run.slice(0, firstAfter).map(lngLat);
-		const after = run.slice(firstAfter).map(lngLat);
+		const before = placed.slice(0, firstAfter);
+		const after = placed.slice(firstAfter);
 		const onPoint = run[firstAfter - 1]?.time_utc === now;
-		const here = onPoint ? before.at(-1) : this.#positionAt(now);
+		const here = onPoint ? before.at(-1) : (this.#track.fixAt(now) ?? undefined);
 		if (here === undefined) return [before, after];
 		return onPoint
 			? [before, [here, ...after]]
@@ -133,25 +175,31 @@ export class MapTrack {
 					[here, ...after]
 				];
 	}
-
-	#positionAt(now: number): LngLat | undefined {
-		const fix = this.#track.fixAt(now);
-		return fix === null ? undefined : [fix.lon, fix.lat];
-	}
 }
 
-function lngLat(point: TrackPoint): LngLat {
+function placedPoint(point: AltitudePoint): Placed {
+	return { lon: point.lon, lat: point.lat, altitudeFt: point.baro_altitude_ft };
+}
+
+function lngLat(point: Placed): LngLat {
 	return [point.lon, point.lat];
 }
 
-function spans(run: readonly TrackPoint[], now: number): boolean {
+function position(point: Placed): Position {
+	return [point.lon, point.lat, point.altitudeFt];
+}
+
+function spans(run: readonly AltitudePoint[], now: number): boolean {
 	const first = run[0];
 	const last = run.at(-1);
 	return first !== undefined && last !== undefined && first.time_utc <= now && now <= last.time_utc;
 }
 
 // The two points of RUN either side of NOW: the line ahead at a point, the last line at the end.
-function segmentAt(run: readonly TrackPoint[], now: number): [TrackPoint, TrackPoint] | null {
+function segmentAt(
+	run: readonly AltitudePoint[],
+	now: number
+): [AltitudePoint, AltitudePoint] | null {
 	const firstAfter = run.findIndex((point) => point.time_utc > now);
 	const end = firstAfter === -1 ? run.length - 1 : firstAfter;
 	const from = run[end - 1];

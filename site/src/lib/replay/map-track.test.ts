@@ -98,6 +98,58 @@ describe('MapTrack.linesAt', () => {
 	});
 });
 
+describe('MapTrack.pathsAt', () => {
+	it('splits a run at the moment shown, each position carrying its altitude', () => {
+		const { flown, ahead } = northbound.pathsAt(at(15));
+
+		expect(flown.lines).toHaveLength(1);
+		const [lon, lat, altitude] = flown.lines[0]?.at(-1) ?? [];
+		expect(lon).toBe(-81);
+		expect(lat).toBeCloseTo(35.015, 12);
+		expect(altitude).toBeCloseTo(5850, 9);
+		expect(ahead.lines[0]?.[0]).toEqual(flown.lines[0]?.at(-1));
+		expect(ahead.lines[0]?.slice(1)).toEqual([[-81, 35.02, 5800]]);
+	});
+
+	it('draws the same lines as the flat map, with their altitudes', () => {
+		const flat = northbound.linesAt(at(10));
+		const raised = northbound.pathsAt(at(10));
+
+		expect(raised.flown.lines.map((line) => line.map(([lon, lat]) => [lon, lat]))).toEqual(
+			flat.flown.lines
+		);
+		expect(raised.flown.lines[0]?.map(([, , altitude]) => altitude)).toEqual([6000, 5900]);
+	});
+
+	it('keeps a lone point as a dot at its altitude', () => {
+		const lone = new MapTrack(new Track([point(0, 4000, 35, -81)]), GAP_LIMIT_S);
+
+		expect(lone.pathsAt(at(5)).flown.dots).toEqual([[-81, 35, 4000]]);
+	});
+});
+
+describe('MapTrack.fixesEvery', () => {
+	it('places the aircraft at each whole step of the clock along its drawn lines', () => {
+		const fixes = northbound.fixesEvery(5_000);
+
+		expect(fixes.map((fix) => (fix.time - T0) / 1000)).toEqual([0, 5, 10, 15, 20]);
+		expect(fixes[1]?.position[2]).toBeCloseTo(5950, 9);
+	});
+
+	it('places none inside a gap', () => {
+		const broken = new MapTrack(
+			new Track([
+				point(0, 6000, 35, -81),
+				point(5, 6000, 35.005, -81),
+				point(60, 5000, 35.06, -81)
+			]),
+			GAP_LIMIT_S
+		);
+
+		expect(broken.fixesEvery(10_000).map((fix) => (fix.time - T0) / 1000)).toEqual([0, 60]);
+	});
+});
+
 describe('MapTrack.markerAt', () => {
 	it('places the aircraft with the heading and trend of the line it is on', () => {
 		const marker = northbound.markerAt(at(15));

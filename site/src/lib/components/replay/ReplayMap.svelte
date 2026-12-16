@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { PUBLIC_BASEMAP_URL } from '$app/env/public';
 	import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
+	import Compass from '@lucide/svelte/icons/compass';
 	import { untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import type { DetectionConfig } from '#lib/data/detection-config.js';
 	import { utcClock } from '#lib/format.js';
@@ -17,11 +19,13 @@
 		EDGES_SOURCE,
 		edgeFeatures,
 		emptySources,
+		REPLAY_SOURCES,
 		replayLayers,
 		showFeatures,
 		TRACKS_SOURCE,
 		trackFeatures
 	} from '#lib/map/replay-layers.js';
+	import { MAX_TILT_DEG, View3d, type Dimension } from '#lib/map/view-3d.svelte.js';
 	import { nameOf, type EventView } from '#lib/replay/event-view.js';
 	import {
 		closestApproachLine,
@@ -35,12 +39,15 @@
 	import { MapTrack, type Bounds, type LngLat } from '#lib/replay/map-track.js';
 	import { CoveredBoxes } from '#lib/replay/covered-boxes.svelte.js';
 	import { closestApproachValues } from '#lib/replay/readouts.js';
+	import { Scene3d } from '#lib/replay/scene-3d.js';
 	import type { ReplayState } from '#lib/replay/replay-state.svelte.js';
 	import type { TrackEdge } from '#lib/replay/track-edges.js';
 	import type { Track } from '#lib/replay/track.js';
 	import InsetMap from './InsetMap.svelte';
 	import MapCredits from './MapCredits.svelte';
 	import MapOverlay from './MapOverlay.svelte';
+	import { MAP_BUTTON } from './map-button';
+	import StretchNote from './StretchNote.svelte';
 
 	let {
 		replay,
@@ -98,6 +105,7 @@
 	// Gliding to the followed aircraft, before keeping it at the centre.
 	let gliding = $state(false);
 	let shownBounds: Bounds | null = $state.raw(null);
+	let buttonRowHeight = $state(0);
 
 	const wide = new MediaQuery('min-width: 1024px');
 	// On a phone the map's buttons sit at its bottom, by the thumb and above the sheet.
@@ -105,6 +113,21 @@
 	// The full-screen view has the sidebar and dock for this, so it leaves the inset out.
 	const showInset = $derived(wide.current && !fill);
 	const reducedMotion = new MediaQuery('prefers-reduced-motion: reduce');
+	const view3d = new View3d(() => reducedMotion.current);
+	const is3d = $derived(view3d.dimension === '3d');
+	// The map's buttons sit at its top in full screen on a wider screen, and at its bottom
+	// otherwise. Reset view sits beside them on the side away from the map's edge, except on a
+	// phone, where the row has no room and it sits at the top right.
+	const buttonsAtTop = $derived(fill && !phone.current);
+	// The scale sits clear of any panel over the map's bottom, and on a phone above the button row
+	// too, which there reaches the map's left side.
+	const scaleBottom = $derived(
+		(inset.bottom ?? 0) + (phone.current ? CONTROLS_MARGIN + buttonRowHeight + CONTROLS_MARGIN : 0)
+	);
+	const DIMENSIONS: { value: Dimension; label: string; name: string }[] = [
+		{ value: '2d', label: '2D', name: 'Flat map' },
+		{ value: '3d', label: '3D', name: '3D view, heights stretched' }
+	];
 	const threatAddress = $derived(followedAddress(view, 'threat'));
 	const canFollowThreat = $derived(threatAddress !== undefined && tracks.has(threatAddress));
 	const targets: FollowTarget[] = $derived(canFollowThreat ? ['advisory', 'threat'] : ['advisory']);
@@ -125,6 +148,7 @@
 			return marker === null ? [] : [{ aircraft, marker }];
 		})
 	);
+	const scene3d = $derived(new Scene3d(view, mapTracks));
 	const closest = $derived.by(() => {
 		const line = closestApproachLine(view, tracks);
 		const values = closestApproachValues(view.event);
@@ -144,6 +168,7 @@
 		return () => {
 			cancelled = true;
 			for (const uncover of cornerCovers.splice(0)) uncover();
+			view3d.forget();
 			created?.remove();
 			map = undefined;
 		};
@@ -157,6 +182,13 @@
 		const centre =
 			followed === null || gliding ? null : followedPosition(view, mapTracks, now, followed);
 		if (centre !== null) map.jumpTo({ center: [centre[0], centre[1]] });
+	});
+
+	// Draw the tracks in 3D at the moment shown, once deck.gl has loaded.
+	$effect(() => {
+		const now = replay.now;
+		if (map === undefined || palette === undefined || !is3d || view3d.loading) return;
+		view3d.draw(scene3d.at(now), palette);
 	});
 
 	$effect(() => {
@@ -202,15 +234,18 @@
 					...style,
 					sources: {
 						...style.sources,
-						...emptySources([TRACKS_SOURCE, CLOSEST_APPROACH_SOURCE, EDGES_SOURCE])
+						...emptySources(REPLAY_SOURCES)
 					},
 					layers: [...style.layers, ...replayLayers(colours)]
 				},
 				...startingView(),
 				maxZoom: MAX_ZOOM,
+				maxPitch: MAX_TILT_DEG,
 				attributionControl: false,
+				// Tilting and turning wait for the 3D view, which turns them on. Dragging with the
+				// right button then tilts as well as turns.
 				dragRotate: false,
-				pitchWithRotate: false,
+				pitchWithRotate: true,
 				touchPitch: false
 			});
 		} catch (error) {
@@ -289,6 +324,12 @@
 		}
 	}
 
+	function switchView(dimension: Dimension): void {
+		if (map === undefined || dimension === view3d.dimension) return;
+		if (dimension === '3d') void view3d.enter(map);
+		else view3d.leave(map);
+	}
+
 	function followedName(target: FollowTarget): string {
 		const address = followedAddress(view, target);
 		const aircraft = view.aircraft.find((each) => each.address === address);
@@ -317,9 +358,11 @@
 <section
 	{@attach covered.frame}
 	aria-label="Map of the aircraft tracks"
-	style:--map-inset-bottom="{inset.bottom ?? 0}px"
+	style:--map-inset-bottom="{scaleBottom}px"
 	class={[
 		'theme-light relative overflow-hidden bg-ground',
+		// One scale is wrong across a tilted view, where a pixel spans more ground further back.
+		is3d && '[&_.maplibregl-ctrl-scale]:hidden',
 		fill
 			? 'size-full'
 			: 'h-[clamp(260px,calc(100dvh-480px),380px)] rounded-lg border border-border sm:h-[clamp(320px,calc(100dvh-340px),640px)]'
@@ -332,13 +375,17 @@
 				Loading the map…
 			</p>
 		{:else}
-			<MapOverlay {map} aircraft={markers} {closest} covered={covered.all} />
+			<!-- The 3D view draws its tracks at altitude, where markers on the ground would mislead. -->
+			{#if !is3d}
+				<MapOverlay {map} aircraft={markers} {closest} covered={covered.all} />
+			{/if}
 			<!-- Clear of the closest-approach label and the buttons. -->
 			<div
 				class={[
 					'pointer-events-none absolute top-2.5 right-3 left-2.5 flex flex-col items-start gap-1.5',
 					showInset && 'sm:right-[174px]',
-					fill && 'sm:right-[440px]'
+					fill && 'sm:right-[440px]',
+					phone.current && is3d && 'right-16'
 				]}
 			>
 				<MapCredits
@@ -355,45 +402,114 @@
 						The basemap could not be loaded, so the tracks are drawn without the ground.
 					</p>
 				{/if}
+				{#if is3d}
+					<StretchNote loading={view3d.loading} cover={covered.cover} />
+				{/if}
+				{#if view3d.problem !== null}
+					<p
+						{@attach covered.cover}
+						class="m-0 rounded-md bg-card/90 px-2 py-1 text-xs text-ink-soft"
+						role="alert"
+					>
+						{view3d.problem}
+					</p>
+				{/if}
 			</div>
+			{#snippet resetView()}
+				<Button
+					variant="outline"
+					class="{MAP_BUTTON} px-3"
+					aria-label="Reset view: north up, standard tilt"
+					onclick={() => {
+						if (map !== undefined) view3d.reset(map);
+					}}
+				>
+					<Compass />Reset view
+				</Button>
+			{/snippet}
+			{#if is3d && phone.current}
+				<Button
+					variant="outline"
+					size="icon"
+					class="absolute top-2.5 right-3 size-11 rounded-full bg-card shadow-md"
+					aria-label="Reset view: north up, standard tilt"
+					onclick={() => {
+						if (map !== undefined) view3d.reset(map);
+					}}
+				>
+					<Compass class="size-5" />
+				</Button>
+			{/if}
 			<div
 				{@attach covered.cover}
 				class={[
-					'absolute flex items-center gap-2 motion-safe:transition-[right,bottom] motion-safe:duration-200',
-					fill && !phone.current && 'top-3'
+					'absolute flex flex-col items-end gap-2 motion-safe:transition-[right,bottom] motion-safe:duration-200',
+					buttonsAtTop && 'top-3'
 				]}
 				style:right="{(inset.right ?? 0) + CONTROLS_MARGIN}px"
-				style:bottom={fill && !phone.current
+				style:bottom={buttonsAtTop
 					? undefined
 					: `${String((inset.bottom ?? 0) + CONTROLS_MARGIN)}px`}
 			>
-				{@render leading?.()}
-				<ToggleGroup.Root
-					type="single"
-					variant="outline"
-					size="sm"
-					aria-label="Keep an aircraft at the centre of the map"
-					class="shadow-md"
-					value={followed ?? ''}
-					onValueChange={(value: string) => {
-						if (value === 'advisory' || value === 'threat') follow(value);
-						else followed = null;
-					}}
-				>
-					{#each targets as target (target)}
-						<ToggleGroup.Item
-							value={target}
-							aria-label="{FOLLOW_LABELS[target]} aircraft, {followedName(target)}"
-							class={[
-								'bg-card whitespace-nowrap data-[state=on]:bg-selected data-[state=on]:text-selected-foreground',
-								phone.current ? 'h-8 px-2.5 text-[13px]' : 'h-9 px-3 text-sm'
-							]}
-						>
-							{FOLLOW_LABELS[target]}
-						</ToggleGroup.Item>
-					{/each}
-				</ToggleGroup.Root>
-				{@render trailing?.()}
+				{#if is3d && !buttonsAtTop && !phone.current}
+					{@render resetView()}
+				{/if}
+				<div bind:offsetHeight={buttonRowHeight} class="flex items-center gap-2">
+					{@render leading?.()}
+					<ToggleGroup.Root
+						type="single"
+						variant="outline"
+						size="sm"
+						aria-label="Map view"
+						class="shadow-md"
+						value={view3d.dimension}
+						onValueChange={(value: string) => {
+							if (value === '2d' || value === '3d') switchView(value);
+						}}
+					>
+						{#each DIMENSIONS as dimension (dimension.value)}
+							<ToggleGroup.Item
+								value={dimension.value}
+								aria-label={dimension.name}
+								class={[
+									'bg-card data-[state=on]:bg-selected data-[state=on]:text-selected-foreground',
+									phone.current ? 'h-8 min-w-10 px-2.5 text-[13px]' : 'h-9 min-w-11 px-3 text-sm'
+								]}
+							>
+								{dimension.label}
+							</ToggleGroup.Item>
+						{/each}
+					</ToggleGroup.Root>
+					<ToggleGroup.Root
+						type="single"
+						variant="outline"
+						size="sm"
+						aria-label="Keep an aircraft at the centre of the map"
+						class="shadow-md"
+						value={followed ?? ''}
+						onValueChange={(value: string) => {
+							if (value === 'advisory' || value === 'threat') follow(value);
+							else followed = null;
+						}}
+					>
+						{#each targets as target (target)}
+							<ToggleGroup.Item
+								value={target}
+								aria-label="{FOLLOW_LABELS[target]} aircraft, {followedName(target)}"
+								class={[
+									'bg-card whitespace-nowrap data-[state=on]:bg-selected data-[state=on]:text-selected-foreground',
+									phone.current ? 'h-8 px-2.5 text-[13px]' : 'h-9 px-3 text-sm'
+								]}
+							>
+								{FOLLOW_LABELS[target]}
+							</ToggleGroup.Item>
+						{/each}
+					</ToggleGroup.Root>
+					{@render trailing?.()}
+				</div>
+				{#if is3d && buttonsAtTop}
+					{@render resetView()}
+				{/if}
 			</div>
 			{#if showInset && maplibre && baseStyle && palette}
 				<InsetMap

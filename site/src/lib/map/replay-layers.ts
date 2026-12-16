@@ -21,6 +21,8 @@ export const TRACKS_SOURCE = 'replay-tracks';
 export const CLOSEST_APPROACH_SOURCE = 'replay-closest-approach';
 export const FRAME_SOURCE = 'replay-frame';
 export const EDGES_SOURCE = 'replay-track-edges';
+/** The sources the main map draws the replay from, filled in as it plays. */
+export const REPLAY_SOURCES = [TRACKS_SOURCE, CLOSEST_APPROACH_SOURCE, EDGES_SOURCE] as const;
 
 type Part = 'flown' | 'ahead';
 
@@ -51,6 +53,16 @@ export function showFeatures(map: MapLibreMap, sourceId: string, data: FeatureCo
 		.catch((error: unknown) => {
 			console.error(`the map could not draw ${sourceId}`, error);
 		});
+}
+
+/** Show or hide every layer MAP draws from the replay's sources, as the 3D view draws its own. */
+export function setReplayLayersVisible(map: MapLibreMap, visible: boolean): void {
+	const sources: readonly string[] = REPLAY_SOURCES;
+	for (const layer of map.getStyle().layers) {
+		if ('source' in layer && sources.includes(layer.source)) {
+			map.setLayoutProperty(layer.id, 'visibility', visible ? 'visible' : 'none');
+		}
+	}
 }
 
 /** Return every clipped aircraft's track at NOW, split into the part flown and the part to fly. */
