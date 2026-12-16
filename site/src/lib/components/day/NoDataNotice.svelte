@@ -6,7 +6,7 @@
 
 <section
 	aria-labelledby="no-data-heading"
-	class="max-w-[72ch] rounded-lg border border-border bg-card p-5 sm:p-6"
+	class="h-full rounded-lg border border-border bg-card p-5 sm:p-6"
 >
 	<p class="mb-1.5 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
 		Source status: {entry.source_status}

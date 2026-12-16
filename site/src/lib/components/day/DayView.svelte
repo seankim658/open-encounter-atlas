@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import DateStrip from '#lib/components/day/DateStrip.svelte';
 	import DayFiles from '#lib/components/day/DayFiles.svelte';
+	import DayMap from '#lib/components/day/DayMap.svelte';
 	import DayNumbers from '#lib/components/day/DayNumbers.svelte';
 	import EventList from '#lib/components/day/EventList.svelte';
 	import HourBand from '#lib/components/day/HourBand.svelte';
@@ -40,17 +41,29 @@
 	</div>
 	<DateStrip strip={day.strip} date={day.date} range={day.range} />
 </div>
-<div class="mt-6 flex flex-col gap-5">
-	<div class="grid items-start gap-4 md:grid-cols-2 lg:max-w-[880px]">
+<!-- One grid, so a phone can stack the parts in another order without repeating any. On a wide
+	screen the map spans the side column's two cards, and the second takes up any slack, so both
+	columns end level. -->
+<div
+	class="mt-5 grid grid-cols-1 gap-4 [grid-template-areas:'map'_'band'_'numbers'_'events'_'files'] sm:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)] lg:grid-rows-[auto_1fr] lg:[grid-template-areas:'map_numbers'_'map_files'_'band_band'_'events_events']"
+>
+	<DayMap class="[grid-area:map]" events={day.status === 'ok' ? day.events : null} />
+	<div class="[grid-area:numbers]">
 		{#if day.status === 'no-data'}
 			<NoDataNotice entry={day.entry} />
 		{:else}
 			<DayNumbers events={day.events} />
 		{/if}
+	</div>
+	<div class="[grid-area:files]">
 		<DayFiles entry={day.entry} {base} dictionaryPath={day.dictionaryPath} />
 	</div>
-	<HourBand date={day.date} events={day.status === 'ok' ? day.events : null} />
+	<div class="[grid-area:band]">
+		<HourBand date={day.date} events={day.status === 'ok' ? day.events : null} />
+	</div>
 	{#if day.status === 'ok' && day.events.length > 0}
-		<EventList events={day.events} {options} onchange={setOptions} />
+		<div class="min-w-0 [grid-area:events]">
+			<EventList events={day.events} {options} onchange={setOptions} />
+		</div>
 	{/if}
 </div>

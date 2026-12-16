@@ -118,6 +118,8 @@
 	--color-rule: var(--rule);
 	--color-gridline: var(--gridline);
 	--color-ground: var(--ground);
+	--color-hatch: var(--hatch);
+	--color-water: var(--water);
 	--color-advisory: var(--advisory);
 	--color-threat: var(--threat);
 	--color-nearby: var(--nearby);

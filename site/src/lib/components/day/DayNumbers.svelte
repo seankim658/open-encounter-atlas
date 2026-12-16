@@ -16,7 +16,7 @@
 
 <section
 	aria-labelledby="day-numbers-heading"
-	class="flex flex-col gap-3.5 rounded-lg border border-border bg-card px-5 py-5 sm:px-6"
+	class="flex h-full flex-col gap-3.5 rounded-lg border border-border bg-card px-5 py-5 sm:px-6"
 >
 	<h2
 		id="day-numbers-heading"
