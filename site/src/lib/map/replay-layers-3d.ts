@@ -25,17 +25,24 @@ import {
 import { rgba, type Rgba } from './colour';
 import type { MapPalette } from './map-style';
 
-// Matches the flat map's lines, so switching view changes only the height.
+// Lines face the camera, so a track keeps its width however steeply it is seen, and each sits
+// on a pale casing that keeps it clear of the basemap under it.
 const STROKE: Record<Part, { widthPx: number; opacity: number }> = {
-	flown: { widthPx: 2.5, opacity: 1 },
-	ahead: { widthPx: 1.5, opacity: 0.35 }
+	flown: { widthPx: 3.5, opacity: 1 },
+	ahead: { widthPx: 2, opacity: 0.55 }
 };
-const DOT_RADIUS_PX: Record<Part, number> = { flown: 2, ahead: 1.5 };
-const UPRIGHT_OPACITY: Record<Part, number> = { flown: 0.4, ahead: 0.18 };
-const SHADOW = { widthPx: 1.5, opacity: 0.25 };
-// Matches the flat map's closest approach and track edge marks.
-const CLOSEST = { widthPx: 1.5, endRadiusPx: 4, endStrokePx: 1.5 };
-const EDGE = { radiusPx: 4.5, strokePx: 2 };
+const CASING_PX = 3;
+const CASING_OPACITY: Record<Part, number> = { flown: 0.9, ahead: 0.6 };
+const DOT_RADIUS_PX: Record<Part, number> = { flown: 3, ahead: 2.5 };
+// Each aircraft's shadow and uprights take its colour, so they read as its own.
+const UPRIGHT = { widthPx: 1, opacity: { flown: 0.5, ahead: 0.25 } satisfies Record<Part, number> };
+const SHADOW = { widthPx: 2, opacity: 0.35 };
+// Discs that face the camera, so they stay round however the map is tilted.
+const CLOSEST = { widthPx: 2, endRadiusPx: 6, endStrokePx: 2 };
+const EDGE = { radiusPx: 6, strokePx: 2.5 };
+// Lines, their casings and the discs draw in order without a depth test, since a casing and its
+// line lie at the same depth and would otherwise break each other up.
+const IN_DRAWING_ORDER = { depthCompare: 'always', depthWriteEnabled: false } as const;
 
 /** Return an overlay that draws deck.gl layers into the map's canvas, interleaved with its own. */
 export function createOverlay(): MapLibreOverlay {
@@ -79,13 +86,13 @@ export function sceneLayers(frame: SceneFrame, palette: MapPalette): Layer[] {
 
 function trackLayers(frame: SceneFrame, palette: MapPalette): Layer[] {
 	const colour = roleColours(palette);
-	const shadow = rgba(palette.foreground, SHADOW.opacity);
+	const casing = (part: Part): Rgba => rgba(palette.card, CASING_OPACITY[part]);
 	return [
 		new PathLayer<Shadow>({
 			id: 'shadows-3d',
 			data: frame.shadows,
 			getPath: (each) => each.path.map(copy),
-			getColor: shadow,
+			getColor: (each) => colour(each.role, SHADOW.opacity),
 			getWidth: SHADOW.widthPx,
 			widthUnits: 'pixels',
 			jointRounded: true
@@ -95,27 +102,47 @@ function trackLayers(frame: SceneFrame, palette: MapPalette): Layer[] {
 			data: frame.uprights,
 			getSourcePosition: (each) => copy(each.top),
 			getTargetPosition: (each) => copy(each.foot),
-			getColor: (each) => colour(each.role, UPRIGHT_OPACITY[each.part]),
-			getWidth: 0.75,
+			getColor: (each) => colour(each.role, UPRIGHT.opacity[each.part]),
+			getWidth: UPRIGHT.widthPx,
 			widthUnits: 'pixels'
 		}),
 		new PathLayer<ScenePath>({
+			id: 'track-casings-3d',
+			parameters: IN_DRAWING_ORDER,
+			data: frame.paths,
+			getPath: (each) => each.path.map(copy),
+			getColor: (each) => casing(each.part),
+			getWidth: (each) => STROKE[each.part].widthPx + 2 * CASING_PX,
+			widthUnits: 'pixels',
+			billboard: true,
+			jointRounded: true,
+			capRounded: true
+		}),
+		new PathLayer<ScenePath>({
 			id: 'tracks-3d',
+			parameters: IN_DRAWING_ORDER,
 			data: frame.paths,
 			getPath: (each) => each.path.map(copy),
 			getColor: (each) => colour(each.role, STROKE[each.part].opacity),
 			getWidth: (each) => STROKE[each.part].widthPx,
 			widthUnits: 'pixels',
+			billboard: true,
 			jointRounded: true,
 			capRounded: true
 		}),
 		new ScatterplotLayer<SceneDot>({
 			id: 'track-dots-3d',
+			parameters: IN_DRAWING_ORDER,
 			data: frame.dots,
 			getPosition: (each) => copy(each.position),
 			getFillColor: (each) => colour(each.role, STROKE[each.part].opacity),
+			getLineColor: (each) => casing(each.part),
 			getRadius: (each) => DOT_RADIUS_PX[each.part],
-			radiusUnits: 'pixels'
+			radiusUnits: 'pixels',
+			stroked: true,
+			getLineWidth: CASING_PX / 2,
+			lineWidthUnits: 'pixels',
+			billboard: true
 		})
 	];
 }
@@ -127,7 +154,18 @@ function markLayers(frame: SceneFrame, palette: MapPalette): Layer[] {
 	const ends = frame.closest === null ? [] : [...frame.closest];
 	return [
 		new LineLayer<readonly [Point3d, Point3d]>({
+			id: 'closest-approach-casing-3d',
+			parameters: IN_DRAWING_ORDER,
+			data: frame.closest === null ? [] : [frame.closest],
+			getSourcePosition: (line) => copy(line[0]),
+			getTargetPosition: (line) => copy(line[1]),
+			getColor: card,
+			getWidth: CLOSEST.widthPx + 2 * CASING_PX,
+			widthUnits: 'pixels'
+		}),
+		new LineLayer<readonly [Point3d, Point3d]>({
 			id: 'closest-approach-3d',
+			parameters: IN_DRAWING_ORDER,
 			data: frame.closest === null ? [] : [frame.closest],
 			getSourcePosition: (line) => copy(line[0]),
 			getTargetPosition: (line) => copy(line[1]),
@@ -137,6 +175,7 @@ function markLayers(frame: SceneFrame, palette: MapPalette): Layer[] {
 		}),
 		new ScatterplotLayer<Point3d>({
 			id: 'closest-approach-ends-3d',
+			parameters: IN_DRAWING_ORDER,
 			data: ends,
 			getPosition: copy,
 			getFillColor: card,
@@ -145,10 +184,12 @@ function markLayers(frame: SceneFrame, palette: MapPalette): Layer[] {
 			radiusUnits: 'pixels',
 			stroked: true,
 			getLineWidth: CLOSEST.endStrokePx,
-			lineWidthUnits: 'pixels'
+			lineWidthUnits: 'pixels',
+			billboard: true
 		}),
 		new ScatterplotLayer<EdgeRing>({
 			id: 'track-edges-3d',
+			parameters: IN_DRAWING_ORDER,
 			data: frame.edges,
 			getPosition: (each) => copy(each.position),
 			getFillColor: card,
@@ -157,7 +198,8 @@ function markLayers(frame: SceneFrame, palette: MapPalette): Layer[] {
 			radiusUnits: 'pixels',
 			stroked: true,
 			getLineWidth: EDGE.strokePx,
-			lineWidthUnits: 'pixels'
+			lineWidthUnits: 'pixels',
+			billboard: true
 		})
 	];
 }
