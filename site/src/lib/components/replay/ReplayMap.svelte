@@ -8,6 +8,7 @@
 	import { utcClock } from '#lib/format.js';
 	import { basemapBaseUrl, fetchBasemap, type Basemap } from '#lib/map/basemap.js';
 	import { glyphsUrl, loadMapLibre, type MapLibre } from '#lib/map/maplibre.js';
+	import { mapCredits } from '#lib/map/credits.js';
 	import { basemapStyle, type MapPalette } from '#lib/map/map-style.js';
 	import { readPalette } from '#lib/map/palette.js';
 	import {
@@ -38,6 +39,7 @@
 	import type { TrackEdge } from '#lib/replay/track-edges.js';
 	import type { Track } from '#lib/replay/track.js';
 	import InsetMap from './InsetMap.svelte';
+	import MapCredits from './MapCredits.svelte';
 	import MapOverlay from './MapOverlay.svelte';
 
 	let {
@@ -71,9 +73,8 @@
 		trailing?: Snippet;
 	} = $props();
 
-	const ATTRIBUTION = 'Data: adsb.lol contributors, ODbL';
-	// The map's own controls, which its labels keep clear of like the buttons laid over it.
-	const MAP_CORNERS = '.maplibregl-ctrl-top-left, .maplibregl-ctrl-bottom-left';
+	// The map's scale, which its labels keep clear of like the buttons laid over it.
+	const MAP_CORNERS = '.maplibregl-ctrl-bottom-left';
 	const cornerCovers: (() => void)[] = [];
 	// The map's buttons sit this far in from its edge, or from a panel covering its right side.
 	const CONTROLS_MARGIN = 12;
@@ -89,6 +90,9 @@
 	let palette: MapPalette | undefined = $state.raw();
 	let problem: string | null = $state(null);
 	let basemapMissing = $state(false);
+	let basemapCredit: string | null = $state(null);
+	// On a phone the credits fold away once the map is dragged or the replay plays.
+	let creditsOpen = $state(true);
 	// The aircraft the map keeps at its centre, or null once the visitor has panned away.
 	let followed: FollowTarget | null = $state('advisory');
 	// Gliding to the followed aircraft, before keeping it at the centre.
@@ -161,13 +165,8 @@
 		showFeatures(map, EDGES_SOURCE, edgeFeatures(view, edges));
 	});
 
-	// Playing counts as using the map, so a folding attribution folds then too.
 	$effect(() => {
-		if (map === undefined || !replay.playing) return;
-		map
-			.getContainer()
-			.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact')
-			?.classList.remove('maplibregl-compact-show');
+		if (replay.playing) creditsOpen = false;
 	});
 
 	// What the map centres on sits in the part no panel covers, and its own controls stay above it.
@@ -192,7 +191,9 @@
 			problem = 'The map could not be loaded. Reload the page to try again.';
 			return undefined;
 		}
-		const style = basemapStyle(await loadBasemap(), glyphsUrl(new URL(location.href)), colours);
+		const basemap = await loadBasemap();
+		basemapCredit = basemap?.attribution ?? null;
+		const style = basemapStyle(basemap, glyphsUrl(new URL(location.href)), colours);
 		let made: MapLibreMap;
 		try {
 			made = new library.Map({
@@ -219,13 +220,8 @@
 		}
 		made.touchZoomRotate.disableRotation();
 		made.keyboard.disableRotation();
-		// The attribution sits at the top, where nothing else is laid over the map, and the scale
-		// at the bottom, lifted above any panel there.
-		// On a phone it shows in full at first and folds into an info button once the map is used.
-		made.addControl(
-			new library.AttributionControl({ compact: phone.current, customAttribution: ATTRIBUTION }),
-			'top-left'
-		);
+		// The scale sits at the bottom, lifted above any panel there. The credits are drawn by
+		// the page at the top, where nothing else is laid over the map.
 		made.addControl(new library.ScaleControl({ unit: 'nautical', maxWidth: 120 }), 'bottom-left');
 		watch(made);
 		made.on('load', () => {
@@ -253,6 +249,7 @@
 			if (event.originalEvent !== undefined) {
 				followed = null;
 				gliding = false;
+				creditsOpen = false;
 			}
 		});
 	}
@@ -336,14 +333,20 @@
 			</p>
 		{:else}
 			<MapOverlay {map} aircraft={markers} {closest} covered={covered.all} />
-			<!-- Below the attribution, clear of the closest-approach label and the buttons. -->
+			<!-- Clear of the closest-approach label and the buttons. -->
 			<div
 				class={[
-					'pointer-events-none absolute top-14 right-3 left-3 flex flex-col items-start gap-1.5',
+					'pointer-events-none absolute top-2.5 right-3 left-2.5 flex flex-col items-start gap-1.5',
 					showInset && 'sm:right-[174px]',
 					fill && 'sm:right-[440px]'
 				]}
 			>
+				<MapCredits
+					credits={mapCredits(basemapCredit, phone.current)}
+					foldable={phone.current}
+					bind:open={creditsOpen}
+					cover={covered.cover}
+				/>
 				{#if basemapMissing}
 					<p
 						{@attach covered.cover}
