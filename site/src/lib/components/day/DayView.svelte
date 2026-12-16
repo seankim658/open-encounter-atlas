@@ -39,7 +39,7 @@
 			{dayHeading(day)}
 		</h1>
 	</div>
-	<DateStrip strip={day.strip} date={day.date} range={day.range} />
+	<DateStrip strip={day.strip} date={day.date} range={day.range} latest={day.latest} />
 </div>
 <!-- One grid, so a phone can stack the parts in another order without repeating any. On a wide
 	screen the map spans the side column's two cards, and the second takes up any slack, so both

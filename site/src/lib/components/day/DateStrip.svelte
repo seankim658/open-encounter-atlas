@@ -1,18 +1,31 @@
 <script lang="ts">
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { windowStart, type DateRange, type StripDate } from '#lib/day/load-day.js';
-	import { longDate, wholeNumber } from '#lib/format.js';
+	import { tilePlans } from '#lib/day/date-strip.js';
+	import type { DateRange, StripDate } from '#lib/day/load-day.js';
+	import { longDate, shortDate, wholeNumber } from '#lib/format.js';
 
-	let { strip, date, range }: { strip: StripDate[]; date: string; range: DateRange } = $props();
+	let {
+		strip,
+		date,
+		range,
+		latest
+	}: { strip: StripDate[]; date: string; range: DateRange; latest: string | null } = $props();
 
-	// A phone shows the dates nearest the shown one; the others are hidden there.
-	const PHONE_SIZE = 5;
 	const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-	const at = $derived(strip.findIndex((each) => each.date === date));
-	const phoneStart = $derived(windowStart(strip.length, at, PHONE_SIZE));
+	const plans = $derived(
+		tilePlans(
+			strip.map((each) => each.date),
+			date,
+			latest
+		)
+	);
+
+	const tile =
+		'flex h-16 max-w-32 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md text-foreground no-underline sm:h-[72px]';
 
 	function dayLabel(day: string): string {
 		const when = new Date(`${day}T00:00:00Z`);
@@ -38,32 +51,55 @@
 
 <nav aria-label="Dates" class="flex gap-1.5">
 	{#each strip as each, index (each.date)}
+		{@const plan = plans[index]}
 		{@const shown = each.date === date}
-		<a
-			href={resolve('/[date=date]', { date: each.date })}
-			aria-current={shown ? 'date' : undefined}
-			aria-label="{longDate(each.date)}, {countLabel(each.events)}"
-			class={[
-				'flex h-16 max-w-32 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md text-foreground no-underline sm:h-[72px]',
-				shown ? 'border-2 border-foreground' : 'border border-border hover:border-foreground/40',
-				each.events === null ? 'bg-hatch' : 'bg-card',
-				(index < phoneStart || index >= phoneStart + PHONE_SIZE) && 'max-sm:hidden'
-			]}
-		>
-			<span class="text-xs text-muted-foreground">{dayLabel(each.date)}</span>
-			{#if each.events === null}
-				<span class="rounded-sm bg-card/90 px-1.5 text-xs text-ink-soft">no data</span>
-			{:else}
+		{#if plan?.wide === 'date' || plan?.phone === 'date'}
+			<a
+				href={resolve('/[date=date]', { date: each.date })}
+				aria-current={shown ? 'date' : undefined}
+				aria-label="{longDate(each.date)}, {countLabel(each.events)}"
+				class={[
+					tile,
+					shown ? 'border-2 border-foreground' : 'border border-border hover:border-foreground/40',
+					each.events === null ? 'bg-hatch' : 'bg-card',
+					plan.wide !== 'date' && 'sm:hidden',
+					plan.phone !== 'date' && 'max-sm:hidden'
+				]}
+			>
+				<span class="text-xs text-muted-foreground">{dayLabel(each.date)}</span>
+				{#if each.events === null}
+					<span class="rounded-sm bg-card/90 px-1.5 text-xs text-ink-soft">no data</span>
+				{:else}
+					<span
+						class={[
+							'font-mono text-[15px] font-medium sm:text-lg',
+							each.events === 0 && 'text-muted-foreground'
+						]}
+					>
+						{wholeNumber(each.events)}
+					</span>
+				{/if}
+			</a>
+		{/if}
+		{#if latest !== null && (plan?.wide === 'latest' || plan?.phone === 'latest')}
+			<a
+				href={resolve('/[date=date]', { date: latest })}
+				aria-label="Latest date with data, {longDate(latest)}"
+				class={[
+					tile,
+					'border border-border bg-card hover:border-foreground/40',
+					plan.wide !== 'latest' && 'sm:hidden',
+					plan.phone !== 'latest' && 'max-sm:hidden'
+				]}
+			>
+				<span class="text-xs text-muted-foreground">Latest</span>
 				<span
-					class={[
-						'font-mono text-[15px] font-medium sm:text-lg',
-						each.events === 0 && 'text-muted-foreground'
-					]}
+					class="inline-flex items-center gap-0.5 text-[13px] font-medium whitespace-nowrap sm:text-sm"
 				>
-					{wholeNumber(each.events)}
+					{shortDate(latest)}<ChevronRight class="size-3.5 max-sm:hidden" aria-hidden="true" />
 				</span>
-			{/if}
-		</a>
+			</a>
+		{/if}
 	{/each}
 	<!-- The browser's own date picker reaches any listed date beyond the strip. -->
 	<label

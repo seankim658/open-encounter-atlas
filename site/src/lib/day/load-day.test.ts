@@ -29,6 +29,7 @@ describe('loadDay', () => {
 			{ date: MISSING_DATE, events: null }
 		]);
 		expect(day.range).toEqual({ first: FAILED_DATE, last: MISSING_DATE });
+		expect(day.latest).toBe(EVENT_DATE);
 		expect(day.dictionaryPath).toBe('data-dictionary.md');
 	});
 

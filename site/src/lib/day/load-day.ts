@@ -44,6 +44,8 @@ interface DayCommon {
 	date: string;
 	strip: StripDate[];
 	range: DateRange;
+	/** The latest date with files, which every date page links to. */
+	latest: string | null;
 	dictionaryPath: string;
 }
 
@@ -78,6 +80,7 @@ async function dayOf(
 		date,
 		strip: stripAround(entries, date, STRIP_SIZE),
 		range: { first: entries[0]?.date ?? date, last: entries.at(-1)?.date ?? date },
+		latest: latestDateWithFiles(index, LAYER) ?? null,
 		dictionaryPath: index.data_dictionary
 	};
 	if (entry.source_status !== 'ok') {
