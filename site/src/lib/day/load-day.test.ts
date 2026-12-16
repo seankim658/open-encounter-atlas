@@ -10,7 +10,7 @@ import {
 	QUIET_DATE,
 	readFixtureIndex
 } from '#lib/testing/fixtures.js';
-import { DayNotFoundError, loadDay, loadLatestDay, neighboursOf } from './load-day';
+import { DayNotFoundError, loadDay, loadLatestDay, stripAround, windowStart } from './load-day';
 
 function data(overrides: Parameters<typeof fixtureFetcher>[0] = {}): PublishedData {
 	return new PublishedData(FIXTURE_BASE, fixtureFetcher(overrides));
@@ -22,7 +22,13 @@ describe('loadDay', () => {
 
 		if (day.status !== 'ok') throw new Error(`${EVENT_DATE} must have data`);
 		expect(day.events).toHaveLength(3);
-		expect(day.neighbours).toEqual({ previous: QUIET_DATE, next: MISSING_DATE });
+		expect(day.strip).toEqual([
+			{ date: FAILED_DATE, events: null },
+			{ date: QUIET_DATE, events: 0 },
+			{ date: EVENT_DATE, events: 3 },
+			{ date: MISSING_DATE, events: null }
+		]);
+		expect(day.range).toEqual({ first: FAILED_DATE, last: MISSING_DATE });
 		expect(day.dictionaryPath).toBe('data-dictionary.md');
 	});
 
@@ -39,7 +45,6 @@ describe('loadDay', () => {
 
 		expect([failed.status, failed.entry.source_status]).toEqual(['no-data', 'failed']);
 		expect([missing.status, missing.entry.source_status]).toEqual(['no-data', 'missing']);
-		expect(missing.neighbours).toEqual({ previous: EVENT_DATE, next: null });
 	});
 
 	it('cannot find a date the index does not list', async () => {
@@ -48,11 +53,10 @@ describe('loadDay', () => {
 });
 
 describe('loadLatestDay', () => {
-	it('loads the latest date with files and lists the dates after it', async () => {
+	it('loads the latest date with files, though a later date has no data', async () => {
 		const latest = await loadLatestDay(data());
 
-		expect(latest.day?.date).toBe(EVENT_DATE);
-		expect(latest.later.map((entry) => entry.date)).toEqual([MISSING_DATE]);
+		expect(latest?.date).toBe(EVENT_DATE);
 	});
 
 	it('loads no date when none has files', async () => {
@@ -60,18 +64,37 @@ describe('loadLatestDay', () => {
 		index.entries = index.entries.filter((entry) => entry.source_status !== 'ok');
 		const bytes = new TextEncoder().encode(JSON.stringify(index));
 
-		const latest = await loadLatestDay(data({ 'index.json': bytes }));
-
-		expect(latest.day).toBeNull();
-		expect(latest.later.map((entry) => entry.date)).toEqual([MISSING_DATE, FAILED_DATE]);
+		expect(await loadLatestDay(data({ 'index.json': bytes }))).toBeNull();
 	});
 });
 
-describe('neighboursOf', () => {
-	it('finds the nearest listed dates, even for a date the index does not list', async () => {
-		const index = parsePublishIndex(await readFixtureIndex());
+describe('stripAround', () => {
+	it('lists each date with its event count, or null when it has no data', async () => {
+		const entries = parsePublishIndex(await readFixtureIndex()).entries;
 
-		expect(neighboursOf(index, FAILED_DATE)).toEqual({ previous: null, next: QUIET_DATE });
-		expect(neighboursOf(index, '2026-12-05')).toEqual({ previous: MISSING_DATE, next: null });
+		expect(stripAround(entries, QUIET_DATE, 3)).toEqual([
+			{ date: FAILED_DATE, events: null },
+			{ date: QUIET_DATE, events: 0 },
+			{ date: EVENT_DATE, events: 3 }
+		]);
+	});
+});
+
+describe('windowStart', () => {
+	it('centres the window on the item where the list allows', () => {
+		expect(windowStart(30, 15, 10)).toBe(11);
+		expect(windowStart(30, 15, 5)).toBe(13);
+	});
+
+	it('runs the window up to the first item', () => {
+		expect(windowStart(30, 1, 10)).toBe(0);
+	});
+
+	it('runs the window up to the last item', () => {
+		expect(windowStart(30, 29, 10)).toBe(20);
+	});
+
+	it('starts at the first item when the list is shorter than the window', () => {
+		expect(windowStart(4, 3, 10)).toBe(0);
 	});
 });

@@ -1,14 +1,15 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import DateHeading from '#lib/components/day/DateHeading.svelte';
+	import DateStrip from '#lib/components/day/DateStrip.svelte';
 	import DayFiles from '#lib/components/day/DayFiles.svelte';
 	import EventList from '#lib/components/day/EventList.svelte';
 	import NoDataNotice from '#lib/components/day/NoDataNotice.svelte';
 	import { parseListOptions, writeListOptions, type ListOptions } from '#lib/day/event-list.js';
+	import { dayHeading } from '#lib/day/day-heading.js';
 	import type { DayData } from '#lib/day/load-day.js';
 
-	let { day, base }: { day: DayData; base: URL } = $props();
+	let { day, base, latest = false }: { day: DayData; base: URL; latest?: boolean } = $props();
 
 	// The list's options are copied into the page address, so going back from a replay restores
 	// them. The page keeps its own copy too, so typing never waits on a navigation.
@@ -24,7 +25,19 @@
 	}
 </script>
 
-<DateHeading date={day.date} neighbours={day.neighbours} />
+<div class="flex flex-col gap-4 sm:gap-5">
+	<div>
+		{#if latest}
+			<p class="mb-1.5 text-[13px] font-semibold tracking-[0.08em] text-primary uppercase">
+				Latest date
+			</p>
+		{/if}
+		<h1 class="font-serif text-[28px] leading-tight font-semibold sm:text-[38px]">
+			{dayHeading(day)}
+		</h1>
+	</div>
+	<DateStrip strip={day.strip} date={day.date} range={day.range} />
+</div>
 <div class="mt-6">
 	{#if day.status === 'no-data'}
 		<NoDataNotice entry={day.entry} />

@@ -1,6 +1,6 @@
 /**
- * Load what a date page shows: the date's entry, its neighbours in the index
- * and, when it has files, its advisory events. The home page shows the
+ * Load what a date page shows: the date's entry, the dates around it in the
+ * index and, when it has files, its advisory events. The home page shows the
  * latest date with files in the same way.
  *
  * A date without source data is reported as such, never as a date without
@@ -10,6 +10,7 @@
 import type { EventRow } from '#lib/data/published-columns.js';
 import { loadWithFreshRetry, type PublishedData } from '#lib/data/published-data.js';
 import {
+	fileOfKind,
 	latestDateWithFiles,
 	type DateEntry,
 	type NoDataEntry,
@@ -19,20 +20,30 @@ import {
 
 const LAYER = 'ra';
 
+/** How many dates the strip of nearby dates holds at most. */
+export const STRIP_SIZE = 10;
+
 /** The index lists no such date. */
 export class DayNotFoundError extends Error {
 	override name = 'DayNotFoundError';
 }
 
-/** The dates the index lists either side of a date, with or without data. */
-export interface Neighbours {
-	previous: string | null;
-	next: string | null;
+/** A date in the strip of nearby dates, with its event count or null when it has no data. */
+export interface StripDate {
+	date: string;
+	events: number | null;
+}
+
+/** The first and last dates the index lists. */
+export interface DateRange {
+	first: string;
+	last: string;
 }
 
 interface DayCommon {
 	date: string;
-	neighbours: Neighbours;
+	strip: StripDate[];
+	range: DateRange;
 	dictionaryPath: string;
 }
 
@@ -41,29 +52,17 @@ export type DayData = DayCommon &
 		{ status: 'no-data'; entry: NoDataEntry } | { status: 'ok'; entry: OkEntry; events: EventRow[] }
 	);
 
-export interface LatestDay {
-	/** The latest date with files, or null when no date has any. */
-	day: DayData | null;
-	/** The dates after it, all without source data, latest first. */
-	later: NoDataEntry[];
-}
-
 /** Load DATE's page from DATA. */
 export async function loadDay(data: PublishedData, date: string): Promise<DayData> {
 	return loadWithFreshRetry(async (init) => dayOf(data, await data.index(init), date, init));
 }
 
-/** Load the page of the latest date with files from DATA, with the dates after it. */
-export async function loadLatestDay(data: PublishedData): Promise<LatestDay> {
+/** Load the page of the latest date with files from DATA, or null when no date has any. */
+export async function loadLatestDay(data: PublishedData): Promise<DayData | null> {
 	return loadWithFreshRetry(async (init) => {
 		const index = await data.index(init);
 		const latest = latestDateWithFiles(index, LAYER);
-		const later = index.entries
-			.filter((entry): entry is NoDataEntry => entry.source_status !== 'ok')
-			.filter((entry) => entry.layer === LAYER && (latest === undefined || entry.date > latest))
-			.sort((a, b) => b.date.localeCompare(a.date));
-		const day = latest === undefined ? null : await dayOf(data, index, latest, init);
-		return { day, later };
+		return latest === undefined ? null : await dayOf(data, index, latest, init);
 	});
 }
 
@@ -74,9 +73,11 @@ async function dayOf(
 	init: RequestInit | undefined
 ): Promise<DayData> {
 	const entry = entryOf(index, date);
+	const entries = layerEntries(index);
 	const common = {
 		date,
-		neighbours: neighboursOf(index, date),
+		strip: stripAround(entries, date, STRIP_SIZE),
+		range: { first: entries[0]?.date ?? date, last: entries.at(-1)?.date ?? date },
 		dictionaryPath: index.data_dictionary
 	};
 	if (entry.source_status !== 'ok') {
@@ -93,18 +94,39 @@ function entryOf(index: PublishIndex, date: string): DateEntry {
 	return entry;
 }
 
-/** Return the dates INDEX lists just before and just after DATE. */
-export function neighboursOf(index: PublishIndex, date: string): Neighbours {
-	let previous: string | null = null;
-	let next: string | null = null;
-	for (const entry of index.entries) {
-		if (entry.layer !== LAYER) continue;
-		if (entry.date < date && (previous === null || entry.date > previous)) {
-			previous = entry.date;
-		}
-		if (entry.date > date && (next === null || entry.date < next)) {
-			next = entry.date;
-		}
+/** Return the layer's entries of INDEX in date order. */
+function layerEntries(index: PublishIndex): DateEntry[] {
+	return index.entries
+		.filter((entry) => entry.layer === LAYER)
+		.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Return up to SIZE of ENTRIES, which are in date order, as a strip around DATE: centred on it
+ * where the entries allow, and running up to the first or last entry where they do not.
+ */
+export function stripAround(
+	entries: readonly DateEntry[],
+	date: string,
+	size: number
+): StripDate[] {
+	const at = entries.findIndex((entry) => entry.date === date);
+	const start = windowStart(entries.length, at, size);
+	return entries.slice(start, start + size).map(stripDate);
+}
+
+/**
+ * Return where a window of SIZE items starts in a list of LENGTH items, so it holds the item at
+ * AT as near its middle as the list's ends allow.
+ */
+export function windowStart(length: number, at: number, size: number): number {
+	const centred = at - Math.floor((size - 1) / 2);
+	return Math.max(0, Math.min(centred, length - size));
+}
+
+function stripDate(entry: DateEntry): StripDate {
+	if (entry.source_status !== 'ok') {
+		return { date: entry.date, events: null };
 	}
-	return { previous, next };
+	return { date: entry.date, events: fileOfKind(entry, 'events').rows };
 }
