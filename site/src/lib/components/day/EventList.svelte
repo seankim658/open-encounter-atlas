@@ -317,7 +317,7 @@
 					<tbody
 						class={[
 							'border-b border-rule',
-							item.kind === 'encounter' && 'border-y-4 border-y-card bg-row-tint'
+							item.kind === 'encounter' && 'border-y border-input bg-muted/60'
 						]}
 					>
 						{#if item.kind === 'encounter'}
@@ -332,7 +332,9 @@
 									<div class="flex flex-col">
 										{@render callsign(summary)}
 										<span class="font-mono text-xs text-muted-foreground">
-											{summary.event.address} · {summary.event.aircraft_type ?? 'type not reported'}
+											{summary.event.address}{summary.event.aircraft_type === null
+												? ''
+												: ` · ${summary.event.aircraft_type}`}
 										</span>
 									</div>
 								</td>
@@ -369,7 +371,8 @@
 			{#each items as item (itemKey(item))}
 				<li class="border-t border-rule first:border-t-0">
 					{#if item.kind === 'encounter'}
-						<div class="my-2 rounded-md border border-border bg-row-tint px-3">
+						<!-- Wider than the cards around it, so its own cards line up with theirs. -->
+						<div class="-mx-3 my-2 rounded-md border border-input bg-muted/60 px-3">
 							<div class="pt-2.5">{@render encounterLabel(item)}</div>
 							{#each summariesOf(item) as summary, index (summary.event.event_key)}
 								<div class={[index > 0 && 'border-t border-rule']}>{@render card(summary)}</div>
