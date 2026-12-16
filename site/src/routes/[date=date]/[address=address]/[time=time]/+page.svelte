@@ -31,7 +31,16 @@
 
 	let { data }: PageProps = $props();
 
-	const replay = $derived(data.replay);
+	// SvelteKit hands a page the next route's data and address a moment before it removes the
+	// page, so the page holds on to its own until then.
+	const ROUTE = '/[date=date]/[address=address]/[time=time]';
+	type Own = { data: PageProps['data']; url: typeof page.url };
+	let held: Own | undefined;
+	const own = $derived.by((): Own => {
+		if (held === undefined || page.route.id === ROUTE) held = { data, url: page.url };
+		return held;
+	});
+	const replay = $derived(own.data.replay);
 	const tracks = $derived(
 		replay.status === 'ok' ? tracksByAddress(replay.clips) : new Map<string, Track>()
 	);
@@ -70,7 +79,7 @@
 	const FULL_SCREEN_VALUE = 'full';
 	const wide = new MediaQuery('min-width: 640px');
 	const fullScreen = $derived(
-		wide.current && page.url.searchParams.get(FULL_SCREEN_PARAM) === FULL_SCREEN_VALUE
+		wide.current && own.url.searchParams.get(FULL_SCREEN_PARAM) === FULL_SCREEN_VALUE
 	);
 	showInHeader(() => (fullScreen && replay.status === 'ok' ? fullScreenHeader : undefined));
 
@@ -94,7 +103,7 @@
 	}
 
 	const title = $derived(
-		replay.status === 'ok' ? headline(replay.view) : `No data for ${longDate(data.date)}`
+		replay.status === 'ok' ? headline(replay.view) : `No data for ${longDate(own.data.date)}`
 	);
 </script>
 
@@ -106,8 +115,8 @@
 	{#if replay.status === 'ok'}
 		<nav aria-label="Where you are" class="flex min-w-0 items-center gap-2 text-sm">
 			<span class="text-border" aria-hidden="true">/</span>
-			<a href={resolve('/[date=date]', { date: data.date })} class="shrink-0">
-				{shortDate(data.date)}
+			<a href={resolve('/[date=date]', { date: own.data.date })} class="shrink-0">
+				{shortDate(own.data.date)}
 			</a>
 			<span class="text-border" aria-hidden="true">/</span>
 			<span class="truncate font-medium">{headline(replay.view)}</span>
@@ -125,7 +134,7 @@
 		{records}
 		{histories}
 		entry={replay.entry}
-		base={data.base}
+		base={own.data.base}
 		dictionaryPath={replay.dictionaryPath}
 	/>
 {:else if fullScreen && replay.status === 'ok' && playback}
@@ -137,7 +146,7 @@
 		config={replay.config}
 		{records}
 		entry={replay.entry}
-		base={data.base}
+		base={own.data.base}
 		dictionaryPath={replay.dictionaryPath}
 		onexit={exitFullScreen}
 	/>
@@ -154,7 +163,7 @@
 							{tracks}
 							{edges}
 							config={replay.config}
-							dataBase={data.base}
+							dataBase={own.data.base}
 						>
 							{#snippet leading()}
 								{#if wide.current}
@@ -196,11 +205,11 @@
 				view={replay.view}
 				entry={replay.entry}
 				config={replay.config}
-				base={data.base}
+				base={own.data.base}
 				dictionaryPath={replay.dictionaryPath}
 			/>
 		{:else}
-			<h1 class="font-serif text-3xl font-semibold">No data for {longDate(data.date)}</h1>
+			<h1 class="font-serif text-3xl font-semibold">No data for {longDate(own.data.date)}</h1>
 			<p class="mt-3 max-w-[64ch] text-[17px] leading-relaxed text-prose">
 				{#if replay.entry.source_status === 'missing'}
 					adsb.lol published no usable archive for this date, so there is no data for it. That is
