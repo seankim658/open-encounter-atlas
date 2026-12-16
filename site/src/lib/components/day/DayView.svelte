@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import DateStrip from '#lib/components/day/DateStrip.svelte';
 	import DayFiles from '#lib/components/day/DayFiles.svelte';
+	import DayNumbers from '#lib/components/day/DayNumbers.svelte';
 	import EventList from '#lib/components/day/EventList.svelte';
 	import NoDataNotice from '#lib/components/day/NoDataNotice.svelte';
 	import { parseListOptions, writeListOptions, type ListOptions } from '#lib/day/event-list.js';
@@ -38,27 +39,16 @@
 	</div>
 	<DateStrip strip={day.strip} date={day.date} range={day.range} />
 </div>
-<div class="mt-6">
-	{#if day.status === 'no-data'}
-		<NoDataNotice entry={day.entry} />
-	{:else if day.events.length === 0}
-		<section
-			aria-labelledby="no-events-heading"
-			class="max-w-[72ch] rounded-lg border border-border bg-card p-5 sm:p-6"
-		>
-			<p class="mb-1.5 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-				Source status: ok
-			</p>
-			<h2 id="no-events-heading" class="font-serif text-2xl font-semibold">No advisory events</h2>
-			<p class="mt-2 text-[17px] leading-relaxed text-ink-soft">
-				The archive release for this date was read, and no aircraft in it broadcast a resolution
-				advisory whose first position is in the contiguous US.
-			</p>
-		</section>
-	{:else}
-		<EventList events={day.events} {options} onchange={setOptions} />
-	{/if}
-	{#if day.status === 'ok'}
+<div class="mt-6 flex flex-col gap-5">
+	<div class="grid items-start gap-4 md:grid-cols-2 lg:max-w-[880px]">
+		{#if day.status === 'no-data'}
+			<NoDataNotice entry={day.entry} />
+		{:else}
+			<DayNumbers events={day.events} />
+		{/if}
 		<DayFiles entry={day.entry} {base} dictionaryPath={day.dictionaryPath} />
+	</div>
+	{#if day.status === 'ok' && day.events.length > 0}
+		<EventList events={day.events} {options} onchange={setOptions} />
 	{/if}
 </div>
