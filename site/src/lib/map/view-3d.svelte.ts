@@ -7,6 +7,7 @@
  */
 
 import type { Map as MapLibreMap, MapMovementEvent } from 'maplibre-gl';
+import { cameraBetween, easeOut, type Camera } from './camera-turn';
 import type { ScreenProjector } from '#lib/replay/map-scene.js';
 import type { SceneFrame } from '#lib/replay/scene-3d.js';
 import type { MapPalette } from './map-style';
@@ -52,8 +53,9 @@ export class View3d {
 	#layers: Layers3d | undefined;
 	// Counts switches, so a switch made while deck.gl loads wins over the one that loaded it.
 	#switches = 0;
-	// Counts camera turns, so only the end of the latest one ends turning.
+	// The camera turn under way, which a later turn, or the visitor, takes over from.
 	#turns = 0;
+	#activeTurn: number | null = null;
 	#overlay: Overlay | undefined;
 	readonly #reducedMotion: () => boolean;
 
@@ -120,30 +122,44 @@ export class View3d {
 		this.dimension = '2d';
 		this.loading = false;
 		this.turning = false;
-		this.#turns++;
+		this.#activeTurn = null;
 	}
 
 	#turn(map: MapLibreMap, view: { pitch: number; bearing?: number }, aim: Aim | null): void {
 		const turn = ++this.#turns;
-		this.turning = true;
-		// A turn's own end carries its number, so the end of a movement it cuts short is not taken
-		// for its own.
-		const ended = (event: MapMovementEvent & { turn?: number }): void => {
-			if (event.turn !== turn) return;
-			map.off('moveend', ended);
-			if (turn === this.#turns) this.turning = false;
+		const from = cameraOf(map);
+		const to: Camera = {
+			center: aim?.center ?? from.center,
+			elevation: aim?.elevation ?? from.elevation,
+			pitch: view.pitch,
+			bearing: view.bearing ?? from.bearing
 		};
-		map.on('moveend', ended);
-		map.easeTo(
-			{
-				...view,
-				...(aim === null
-					? {}
-					: { center: [aim.center[0], aim.center[1]], elevation: aim.elevation }),
-				duration: this.#duration()
-			},
-			{ turn }
-		);
+		const duration = this.#duration();
+		this.#activeTurn = turn;
+		this.turning = true;
+		const stop = (): void => {
+			map.off('movestart', interrupted);
+			if (this.#activeTurn !== turn) return;
+			this.#activeTurn = null;
+			this.turning = false;
+		};
+		// A drag, zoom or turn by the visitor takes over from the camera's own turn.
+		const interrupted = (event: MapMovementEvent): void => {
+			if (event.originalEvent !== undefined) stop();
+		};
+		map.on('movestart', interrupted);
+		const started = performance.now();
+		const step = (time: number): void => {
+			if (this.#activeTurn !== turn) {
+				map.off('movestart', interrupted);
+				return;
+			}
+			const timeShare = duration === 0 ? 1 : Math.min(1, (time - started) / duration);
+			jumpTo(map, cameraBetween(from, to, easeOut(timeShare)));
+			if (timeShare < 1) requestAnimationFrame(step);
+			else stop();
+		};
+		requestAnimationFrame(step);
 	}
 
 	#attach(map: MapLibreMap, layers: Layers3d): Overlay {
@@ -176,4 +192,22 @@ function allowTurning(map: MapLibreMap, allow: boolean): void {
 function centreOf(map: MapLibreMap): [number, number] {
 	const { lng, lat } = map.getCenter();
 	return [lng, lat];
+}
+
+function cameraOf(map: MapLibreMap): Camera {
+	return {
+		center: centreOf(map),
+		elevation: map.getCenterElevation(),
+		pitch: map.getPitch(),
+		bearing: map.getBearing()
+	};
+}
+
+function jumpTo(map: MapLibreMap, camera: Camera): void {
+	map.jumpTo({
+		center: [camera.center[0], camera.center[1]],
+		elevation: camera.elevation,
+		pitch: camera.pitch,
+		bearing: camera.bearing
+	});
 }
