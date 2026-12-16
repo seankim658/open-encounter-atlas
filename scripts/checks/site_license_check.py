@@ -8,9 +8,11 @@ SvelteKit, resolves to the site's own build tools, and a browser bundle holds
 no native optional binaries. Licenses are judged by the allow list in
 [tool.atlas.licenses], the same as the pipeline's. A font license is also
 allowed, but only for packages named in [tool.atlas.licenses.site] font-packages,
-so a font license never covers code. A package whose license pnpm cannot read
-needs a reviewed entry in [tool.atlas.licenses.site.reviewed], keyed by its
-exact name@version, and a reviewed entry that matches no package is refused.
+so a font license never covers code. Licenses that section lists as allowed
+widen the allow list for the site alone, never for the pipeline. A package
+whose license pnpm cannot read needs a reviewed entry in
+[tool.atlas.licenses.site.reviewed], keyed by its exact name@version, and a
+reviewed entry that matches no package is refused.
 
 Usage:
     pnpm --dir site licenses list --prod --no-optional --json |
@@ -65,7 +67,7 @@ def load_site_policy(pyproject: Path) -> SitePolicy:
         section = tomllib.load(file).get("tool", {}).get("atlas", {}).get("licenses", {})
     site = section.get("site", {})
     code = Policy(
-        allowed=frozenset(section.get("allowed", [])),
+        allowed=frozenset(section.get("allowed", [])) | frozenset(site.get("allowed", [])),
         allowed_exceptions=frozenset(section.get("allowed-exceptions", [])),
         reviewed={},
     )

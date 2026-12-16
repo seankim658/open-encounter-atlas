@@ -1,12 +1,20 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from checks.license_check import Policy
-from checks.site_license_check import Package, SitePolicy, check, parse_report, read_report
+from checks.site_license_check import (
+    Package,
+    SitePolicy,
+    check,
+    load_site_policy,
+    parse_report,
+    read_report,
+)
 
 POLICY = SitePolicy(
     code=Policy(
@@ -64,6 +72,24 @@ def test_a_disallowed_license_is_refused() -> None:
 def test_an_unreadable_license_needs_a_review() -> None:
     problems = check([Package("mystery", "0.1.0", "UNKNOWN")], POLICY)
     assert problems[0].startswith("mystery@0.1.0 gives no license pnpm can read")
+
+
+def test_a_license_allowed_for_the_site_covers_its_code(tmp_path: Path) -> None:
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        '[tool.atlas.licenses]\nallowed = ["MIT"]\n\n'
+        '[tool.atlas.licenses.site]\nallowed = ["0BSD"]\n'
+    )
+    packages = [Package("tslib", "2.9.1", "0BSD"), Package("hyparquet", "1.35.1", "MIT")]
+    assert check(packages, load_site_policy(pyproject)) == []
+
+
+def test_without_a_site_allowance_only_the_shared_list_applies(tmp_path: Path) -> None:
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text('[tool.atlas.licenses]\nallowed = ["MIT"]\n')
+    assert check([Package("tslib", "2.9.1", "0BSD")], load_site_policy(pyproject)) == [
+        "tslib@2.9.1 (0BSD): license 0BSD is not allowed"
+    ]
 
 
 def test_a_review_matching_no_package_is_refused() -> None:
