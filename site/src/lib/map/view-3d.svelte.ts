@@ -26,10 +26,10 @@ type Overlay = ReturnType<Layers3d['createOverlay']>;
 /** The tilt 3D opens at and Reset view returns to, in degrees from looking straight down. */
 export const TILT_3D_DEG = 50;
 /**
- * The steepest tilt allowed, close to looking along the ground. The map centres on a followed
- * aircraft at its drawn height, so the camera stays above it however far it tilts.
+ * The steepest tilt allowed. Past it, panning sweeps over so much ground towards the horizon
+ * that the map starts and abandons several times as many basemap tile requests.
  */
-export const MAX_TILT_DEG = 85;
+export const MAX_TILT_DEG = 75;
 const TURN_MS = 400;
 
 let loading: Promise<Layers3d> | undefined;
