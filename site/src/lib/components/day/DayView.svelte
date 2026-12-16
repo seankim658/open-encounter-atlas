@@ -5,6 +5,7 @@
 	import DayFiles from '#lib/components/day/DayFiles.svelte';
 	import DayNumbers from '#lib/components/day/DayNumbers.svelte';
 	import EventList from '#lib/components/day/EventList.svelte';
+	import HourBand from '#lib/components/day/HourBand.svelte';
 	import NoDataNotice from '#lib/components/day/NoDataNotice.svelte';
 	import { parseListOptions, writeListOptions, type ListOptions } from '#lib/day/event-list.js';
 	import { dayHeading } from '#lib/day/day-heading.js';
@@ -48,6 +49,7 @@
 		{/if}
 		<DayFiles entry={day.entry} {base} dictionaryPath={day.dictionaryPath} />
 	</div>
+	<HourBand date={day.date} events={day.status === 'ok' ? day.events : null} />
 	{#if day.status === 'ok' && day.events.length > 0}
 		<EventList events={day.events} {options} onchange={setOptions} />
 	{/if}
