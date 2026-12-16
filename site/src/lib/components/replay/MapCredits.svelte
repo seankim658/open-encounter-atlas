@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Info from '@lucide/svelte/icons/info';
 	import type { Attachment } from 'svelte/attachments';
+	import type { CreditPart } from '#lib/map/credits.js';
 
 	let {
 		credits,
@@ -8,7 +9,7 @@
 		open = $bindable(true),
 		cover
 	}: {
-		credits: readonly string[];
+		credits: readonly (readonly CreditPart[])[];
 		/** Fold the credits into an info button, as a phone does once the map is used. */
 		foldable: boolean;
 		open?: boolean;
@@ -17,8 +18,29 @@
 	} = $props();
 
 	const id = $props.id();
-	const text = $derived(credits.join(' | '));
+	const SEPARATOR = ' | ';
 </script>
+
+<!-- A link opens a new tab, so following it leaves the replay where it was. -->
+{#snippet text()}
+	{#each credits as credit, index (index)}
+		{#if index > 0}{SEPARATOR}{/if}
+		{#each credit as part, at (at)}
+			{#if part.href === undefined}
+				{part.text}
+			{:else}
+				<a
+					href={part.href}
+					target="_blank"
+					rel="external noopener noreferrer"
+					class="underline decoration-foreground/30 underline-offset-2 hover:decoration-foreground"
+				>
+					{part.text}
+				</a>
+			{/if}
+		{/each}
+	{/each}
+{/snippet}
 
 <!-- The credits read as a small label, matching the notes laid over the map. -->
 <div
@@ -56,10 +78,10 @@
 					!open && 'invisible'
 				]}
 			>
-				<span class="block py-0.5 pr-2.5">{text}</span>
+				<span class="block py-0.5 pr-2.5">{@render text()}</span>
 			</p>
 		</div>
 	{:else}
-		<p class="m-0 px-1.5 py-0.5">{text}</p>
+		<p class="m-0 px-1.5 py-0.5">{@render text()}</p>
 	{/if}
 </div>
