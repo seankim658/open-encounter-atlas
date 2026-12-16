@@ -13,7 +13,7 @@ import type {
 	Map as MapLibreMap
 } from 'maplibre-gl';
 import type { EventView, Role } from '#lib/replay/event-view.js';
-import type { Bounds, LineSet, LngLat, MapTrack } from '#lib/replay/map-track.js';
+import type { Bounds, LineSet, LngLat, MapTrack, Position } from '#lib/replay/map-track.js';
 import type { TrackEdge } from '#lib/replay/track-edges.js';
 import type { MapPalette } from './map-style';
 
@@ -83,13 +83,17 @@ export function trackFeatures(
 	return collection(features.sort((a, b) => a.properties.order - b.properties.order));
 }
 
-/** Return the closest approach line with a point at each end, or nothing without one. */
-export function closestApproachFeatures(line: readonly [LngLat, LngLat] | null): FeatureCollection {
+/** Return the closest approach line on the ground, with a point at each end, or nothing without one. */
+export function closestApproachFeatures(
+	line: readonly [LngLat | Position, LngLat | Position] | null
+): FeatureCollection {
 	if (line === null) return collection([]);
+	const [from, to] = line.map(([lon, lat]) => [lon, lat]);
+	if (from === undefined || to === undefined) return collection([]);
 	return collection([
-		feature({ type: 'LineString', coordinates: [[...line[0]], [...line[1]]] }, {}),
-		feature({ type: 'Point', coordinates: [...line[0]] }, {}),
-		feature({ type: 'Point', coordinates: [...line[1]] }, {})
+		feature({ type: 'LineString', coordinates: [from, to] }, {}),
+		feature({ type: 'Point', coordinates: from }, {}),
+		feature({ type: 'Point', coordinates: to }, {})
 	]);
 }
 

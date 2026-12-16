@@ -5,21 +5,27 @@
 	import {
 		altitudeLabel,
 		closestApproachLabel,
+		pointAhead,
+		screenHeadingDeg,
 		trendArrow,
-		type Box
+		type Box,
+		type ScreenProjector
 	} from '#lib/replay/map-scene.js';
-	import type { LngLat, Marker } from '#lib/replay/map-track.js';
+	import type { Marker, Position } from '#lib/replay/map-track.js';
 	import { ROLE_FILL, ROLE_STROKE } from './roles';
 
 	let {
 		map,
+		projector,
 		aircraft,
 		closest,
 		covered
 	}: {
 		map: MapLibreMap;
+		/** Return how the map places points on screen now, flat or in 3D. */
+		projector: () => ScreenProjector;
 		aircraft: { aircraft: Aircraft; marker: Marker }[];
-		closest: { line: readonly [LngLat, LngLat]; time: string; values: string } | null;
+		closest: { line: readonly [Position, Position]; time: string; values: string } | null;
 		/** Boxes that controls and notes laid over the map cover. */
 		covered: readonly Box[];
 	} = $props();
@@ -37,6 +43,8 @@
 	const MONO_12 = 7.4;
 	// The trend arrow's own slot beside the altitude, so the altitude never moves when it changes.
 	const ARROW_SLOT = 12;
+	// An arrow points along its line as the screen shows it, judged over this far ahead.
+	const ARROW_LOOK_AHEAD_M = 200;
 
 	// Positions on screen change whenever the map moves, so reading one follows its moves.
 	// The cleanup keeps the map it subscribed to, since the prop reads as undefined once the
@@ -47,25 +55,38 @@
 		return () => subscribed.off('move', update);
 	});
 
-	function project(position: LngLat): { x: number; y: number } {
+	function screen(): ScreenProjector {
 		followMoves();
-		return map.project([position[0], position[1]]);
+		return projector();
 	}
 
-	const placed = $derived(
-		aircraft.map((each) => ({
-			...each,
-			point: project(each.marker.position),
-			// The event's own aircraft is labelled to the left, every other to the right.
-			side: each.aircraft.role === 'advisory' ? -1 : 1
-		}))
-	);
+	const placed = $derived.by(() => {
+		const project = screen();
+		return aircraft.map((each) => {
+			const { position, altitudeFt, headingDeg } = each.marker;
+			const point = project(position, altitudeFt);
+			const ahead =
+				headingDeg === null
+					? null
+					: project(pointAhead(position, headingDeg, ARROW_LOOK_AHEAD_M), altitudeFt);
+			return {
+				...each,
+				point,
+				turnDeg: ahead === null ? null : screenHeadingDeg(point, ahead),
+				// The event's own aircraft is labelled to the left, every other to the right.
+				side: each.aircraft.role === 'advisory' ? -1 : 1
+			};
+		});
+	});
 	// The place the label last took, so it stays there while that place stays clear. A plain
 	// variable, not state: reading it must not make the label depend on itself.
 	let closestPlace: number | undefined;
 	const closestLabel = $derived.by(() => {
 		if (closest === null) return null;
-		const [first, second] = closest.line.map(project);
+		const project = screen();
+		const [first, second] = closest.line.map(([lon, lat, altitudeFt]) =>
+			project([lon, lat], altitudeFt)
+		);
 		if (first === undefined || second === undefined) return null;
 		const size = {
 			width: Math.max(
@@ -121,7 +142,7 @@
 			</text>
 		</g>
 	{/if}
-	{#each placed as { aircraft: plane, marker, point, side } (plane.address)}
+	{#each placed as { aircraft: plane, marker, point, side, turnDeg } (plane.address)}
 		<g transform="translate({point.x},{point.y})">
 			<line
 				x1={side * LEADER_START}
@@ -132,13 +153,14 @@
 				stroke-width="1"
 			/>
 			<circle r="9" class="fill-card" opacity="0.9" />
-			{#if marker.headingDeg === null}
+			{#if turnDeg === null}
 				<circle r="3.5" class={ROLE_FILL[plane.role]} />
 			{:else}
-				<!-- The arrow is drawn pointing south, so it turns half a circle past its heading. -->
+				<!-- The arrow is drawn pointing down the screen, so it turns half a circle past the
+					way its line runs on screen. -->
 				<path
 					d="M0,7 L-5.5,-5 L0,-2.5 L5.5,-5 Z"
-					transform="rotate({marker.headingDeg + 180})"
+					transform="rotate({turnDeg + 180})"
 					class={ROLE_FILL[plane.role]}
 				/>
 			{/if}

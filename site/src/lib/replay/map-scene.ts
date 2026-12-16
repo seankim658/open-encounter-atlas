@@ -1,12 +1,12 @@
 /**
  * What the replay map frames and marks around the aircraft tracks: where it
  * centres while it follows the pair, how far it zooms, and where the
- * closest approach lies.
+ * closest approach lies, flat or in 3D.
  */
 
 import { wholeNumber } from '#lib/format.js';
 import type { EventView } from './event-view';
-import type { Bounds, LngLat, MapTrack, Marker } from './map-track';
+import type { Bounds, LngLat, MapTrack, Marker, Position } from './map-track';
 import { measuredThreat } from './readouts';
 import type { Track } from './track';
 
@@ -21,6 +21,7 @@ export const DEFAULT_NM_PER_PIXEL = 0.0215;
 const WORLD_PIXELS_AT_ZOOM_0 = 512;
 const MAP_EARTH_RADIUS_M = 6_378_137;
 const METRES_PER_NM = 1852;
+const METRES_PER_DEGREE_OF_LATITUDE = 60 * METRES_PER_NM;
 const ALTITUDE_STEP_FT = 25;
 
 /** Return the map zoom that shows NM_PER_PIXEL nautical miles per pixel at latitude LAT. */
@@ -49,8 +50,50 @@ export function followedPosition(
 	now: number,
 	target: FollowTarget
 ): LngLat | null {
+	return followedMarker(view, tracks, now, target)?.position ?? null;
+}
+
+/** Return the marker of the aircraft TARGET names at NOW, or null when it is not drawn then. */
+export function followedMarker(
+	view: EventView,
+	tracks: ReadonlyMap<string, MapTrack>,
+	now: number,
+	target: FollowTarget
+): Marker | null {
 	const address = followedAddress(view, target);
-	return address === undefined ? null : (tracks.get(address)?.markerAt(now)?.position ?? null);
+	return address === undefined ? null : (tracks.get(address)?.markerAt(now) ?? null);
+}
+
+/** Return how many metres of ground one screen pixel spans at ZOOM and latitude LAT. */
+export function metresPerPixel(zoom: number, lat: number): number {
+	const circumferenceM = 2 * Math.PI * MAP_EARTH_RADIUS_M * Math.cos(radians(lat));
+	return circumferenceM / (WORLD_PIXELS_AT_ZOOM_0 * 2 ** zoom);
+}
+
+/** Return the point DISTANCE_M from POSITION along HEADING_DEG, over a short enough distance to treat the ground as flat. */
+export function pointAhead(position: LngLat, headingDeg: number, distanceM: number): LngLat {
+	const [lon, lat] = position;
+	const north = distanceM * Math.cos(radians(headingDeg));
+	const east = distanceM * Math.sin(radians(headingDeg));
+	return [
+		lon + east / (METRES_PER_DEGREE_OF_LATITUDE * Math.cos(radians(lat))),
+		lat + north / METRES_PER_DEGREE_OF_LATITUDE
+	];
+}
+
+/** A point on screen, in pixels from the map's top left. */
+export interface ScreenPoint {
+	x: number;
+	y: number;
+}
+
+/** Place a position at an altitude on the map's screen. */
+export type ScreenProjector = (position: LngLat, altitudeFt: number) => ScreenPoint;
+
+/** Return the direction from FROM to TO on screen, in degrees clockwise from straight up. */
+export function screenHeadingDeg(from: ScreenPoint, to: ScreenPoint): number {
+	const degrees = (Math.atan2(to.x - from.x, from.y - to.y) * 180) / Math.PI;
+	return (degrees + 360) % 360;
 }
 
 /**
@@ -61,15 +104,15 @@ export function followedPosition(
 export function closestApproachLine(
 	view: EventView,
 	tracks: ReadonlyMap<string, Track>
-): readonly [LngLat, LngLat] | null {
+): readonly [Position, Position] | null {
 	const { event } = view;
 	if (event.cpa_utc === null || event.cpa_threat_address === null) return null;
 	const own = tracks.get(event.address)?.fixAt(event.cpa_utc);
 	const threat = tracks.get(event.cpa_threat_address)?.fixAt(event.cpa_utc);
 	if (!own || !threat) return null;
 	return [
-		[own.lon, own.lat],
-		[threat.lon, threat.lat]
+		[own.lon, own.lat, own.altitudeFt],
+		[threat.lon, threat.lat, threat.altitudeFt]
 	];
 }
 
@@ -165,4 +208,8 @@ function overlapArea(a: Box, b: Box): number {
 	const width = Math.min(a.right, b.right) - Math.max(a.left, b.left);
 	const height = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
 	return width > 0 && height > 0 ? width * height : 0;
+}
+
+function radians(degrees: number): number {
+	return (degrees * Math.PI) / 180;
 }

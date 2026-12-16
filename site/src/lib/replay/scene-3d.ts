@@ -1,7 +1,8 @@
 /**
  * The replay's tracks as the 3D view draws them: each aircraft's lines at
- * their barometric altitude, a shadow of each line on the ground, and an
- * upright from the line down to its shadow every ten seconds.
+ * their barometric altitude, a shadow of each line on the ground, an
+ * upright from the line down to its shadow every ten seconds, the closest
+ * approach, and a ring where a track's data starts or stops.
  *
  * Heights are stretched, since a few hundred feet beside miles of track
  * would not show at true scale. Ground distances stay true.
@@ -9,6 +10,7 @@
 
 import type { EventView, Role } from './event-view';
 import type { LineSet, MapTrack, Position, TimedPosition } from './map-track';
+import type { TrackEdge } from './track-edges';
 
 /** How many times taller than true the 3D view draws heights. */
 export const HEIGHT_STRETCH = 3;
@@ -45,12 +47,26 @@ export interface Upright {
 	foot: Point3d;
 }
 
+export interface EdgeRing {
+	role: Role;
+	position: Point3d;
+}
+
 /** What the 3D view draws at one moment, each list ordered so the event's own aircraft is last. */
 export interface SceneFrame {
 	paths: ScenePath[];
 	dots: SceneDot[];
 	shadows: Shadow[];
 	uprights: Upright[];
+	closest: readonly [Point3d, Point3d] | null;
+	edges: readonly EdgeRing[];
+}
+
+/** The marks the 3D view draws whatever the moment. */
+export interface SceneMarks {
+	/** Where the two aircraft were at the closest approach, or null without one. */
+	closest: readonly [Position, Position] | null;
+	edges: readonly TrackEdge[];
 }
 
 interface Drawn {
@@ -67,9 +83,22 @@ export function heightDrawnM(altitudeFt: number): number {
 
 export class Scene3d {
 	readonly #drawn: readonly Drawn[];
+	readonly #closest: readonly [Point3d, Point3d] | null;
+	readonly #edges: readonly EdgeRing[];
 
-	/** Draw the tracks of VIEW's aircraft, keyed by address in TRACKS. */
-	constructor(view: Pick<EventView, 'aircraft'>, tracks: ReadonlyMap<string, MapTrack>) {
+	/** Draw the tracks of VIEW's aircraft, keyed by address in TRACKS, with MARKS. */
+	constructor(
+		view: Pick<EventView, 'aircraft'>,
+		tracks: ReadonlyMap<string, MapTrack>,
+		marks: SceneMarks
+	) {
+		const roles = new Map(view.aircraft.map((aircraft) => [aircraft.address, aircraft.role]));
+		this.#closest =
+			marks.closest === null ? null : [raised(marks.closest[0]), raised(marks.closest[1])];
+		this.#edges = marks.edges.map((edge) => ({
+			role: roles.get(edge.address) ?? 'nearby',
+			position: raised([edge.lon, edge.lat, edge.altitudeFt])
+		}));
 		this.#drawn = view.aircraft
 			.flatMap((aircraft) => {
 				const track = tracks.get(aircraft.address);
@@ -90,7 +119,14 @@ export class Scene3d {
 
 	/** Return what the 3D view draws at NOW. */
 	at(now: number): SceneFrame {
-		const frame: SceneFrame = { paths: [], dots: [], shadows: [], uprights: [] };
+		const frame: SceneFrame = {
+			paths: [],
+			dots: [],
+			shadows: [],
+			uprights: [],
+			closest: this.#closest,
+			edges: this.#edges
+		};
 		for (const { role, track, shadows, fixes } of this.#drawn) {
 			const { flown, ahead } = track.pathsAt(now);
 			addParts(frame, role, 'ahead', ahead);

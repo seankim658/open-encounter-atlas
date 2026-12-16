@@ -25,21 +25,25 @@
 		TRACKS_SOURCE,
 		trackFeatures
 	} from '#lib/map/replay-layers.js';
-	import { MAX_TILT_DEG, View3d, type Dimension } from '#lib/map/view-3d.svelte.js';
+	import { MAX_TILT_DEG, View3d, type Aim, type Dimension } from '#lib/map/view-3d.svelte.js';
 	import { nameOf, type EventView } from '#lib/replay/event-view.js';
+	import { distanceNm } from '#lib/replay/geometry.js';
 	import {
 		closestApproachLine,
 		combinedBounds,
 		DEFAULT_NM_PER_PIXEL,
 		followedAddress,
+		followedMarker,
 		followedPosition,
+		metresPerPixel,
 		type FollowTarget,
+		type ScreenProjector,
 		zoomForScale
 	} from '#lib/replay/map-scene.js';
 	import { MapTrack, type Bounds, type LngLat } from '#lib/replay/map-track.js';
 	import { CoveredBoxes } from '#lib/replay/covered-boxes.svelte.js';
 	import { closestApproachValues } from '#lib/replay/readouts.js';
-	import { Scene3d } from '#lib/replay/scene-3d.js';
+	import { heightDrawnM, Scene3d } from '#lib/replay/scene-3d.js';
 	import type { ReplayState } from '#lib/replay/replay-state.svelte.js';
 	import type { TrackEdge } from '#lib/replay/track-edges.js';
 	import type { Track } from '#lib/replay/track.js';
@@ -138,6 +142,7 @@
 	// Each frame of the glide covers this share of the distance left, about half a second.
 	const GLIDE_SHARE = 0.2;
 	const GLIDE_DONE_PX = 1;
+	const METRES_PER_NM = 1852;
 	const limit = $derived(config.ra.cpa_max_gap_seconds);
 	const mapTracks = $derived(
 		new Map([...tracks].map(([address, track]) => [address, new MapTrack(track, limit)]))
@@ -148,13 +153,13 @@
 			return marker === null ? [] : [{ aircraft, marker }];
 		})
 	);
-	const scene3d = $derived(new Scene3d(view, mapTracks));
 	const closest = $derived.by(() => {
 		const line = closestApproachLine(view, tracks);
 		const values = closestApproachValues(view.event);
 		if (line === null || values === null || view.event.cpa_utc === null) return null;
 		return { line, time: utcClock(view.event.cpa_utc), values };
 	});
+	const scene3d = $derived(new Scene3d(view, mapTracks, { closest: closest?.line ?? null, edges }));
 
 	$effect(() => {
 		const element = container;
@@ -179,9 +184,8 @@
 		const now = replay.now;
 		if (map === undefined) return;
 		showFeatures(map, TRACKS_SOURCE, trackFeatures(view, mapTracks, now));
-		const centre =
-			followed === null || gliding ? null : followedPosition(view, mapTracks, now, followed);
-		if (centre !== null) map.jumpTo({ center: [centre[0], centre[1]] });
+		const aim = followed === null || gliding || view3d.turning ? null : followAim(followed, now);
+		if (aim !== null) map.jumpTo({ center: [...aim.center], elevation: aim.elevation });
 	});
 
 	// Draw the tracks in 3D at the moment shown, once deck.gl has loaded.
@@ -245,6 +249,9 @@
 				// Tilting and turning wait for the 3D view, which turns them on. Dragging with the
 				// right button then tilts as well as turns.
 				dragRotate: false,
+				// In 3D the map centres on a followed aircraft at its drawn height, so it turns about
+				// the aircraft and the camera always stays above it.
+				centerClampedToGround: false,
 				pitchWithRotate: true,
 				touchPitch: false
 			});
@@ -290,28 +297,70 @@
 	}
 
 	/**
+	 * Return where the map looks to keep TARGET at the centre at NOW: the
+	 * aircraft on the ground in 2D, and at its drawn height in 3D. Null when
+	 * the aircraft is not drawn then.
+	 */
+	function followAim(
+		target: FollowTarget,
+		now: number,
+		dimension: Dimension = view3d.dimension
+	): Aim | null {
+		const marker = followedMarker(view, mapTracks, now, target);
+		if (marker === null) return null;
+		return {
+			center: marker.position,
+			elevation: dimension === '3d' ? heightDrawnM(marker.altitudeFt) : 0
+		};
+	}
+
+	/** Return how the map places points on screen now: flat, or in 3D once deck.gl has loaded. */
+	function projector(): ScreenProjector {
+		const shown = map;
+		if (shown === undefined) return () => ({ x: NaN, y: NaN });
+		const raised = is3d && !view3d.loading ? view3d.projector(shown) : null;
+		return raised ?? ((position) => shown.project([position[0], position[1]]));
+	}
+
+	/**
 	 * Follow TARGET, gliding to it over a few frames first. Each frame aims at
 	 * where the aircraft is then, so the glide ends on it even while the
 	 * replay plays.
 	 */
 	function follow(target: FollowTarget): void {
 		followed = target;
-		if (reducedMotion.current) return;
+		if (reducedMotion.current) {
+			const aim = followAim(target, replay.now);
+			if (aim !== null) map?.jumpTo({ center: [...aim.center], elevation: aim.elevation });
+			return;
+		}
 		gliding = true;
 		const glide = (): void => {
 			if (!gliding || followed !== target || map === undefined) return;
-			const position = followedPosition(view, mapTracks, replay.now, target);
-			const here = map.project(map.getCenter());
-			const there = position === null ? here : map.project([position[0], position[1]]);
-			const [dx, dy] = [there.x - here.x, there.y - here.y];
-			if (Math.hypot(dx, dy) <= GLIDE_DONE_PX) {
+			const aim = followAim(target, replay.now);
+			const { lng, lat } = map.getCenter();
+			const elevation = map.getCenterElevation();
+			if (aim === null || closeEnough(map, [lng, lat], elevation, aim)) {
 				gliding = false;
 				return;
 			}
-			map.jumpTo({ center: map.unproject([here.x + dx * GLIDE_SHARE, here.y + dy * GLIDE_SHARE]) });
+			map.jumpTo({
+				center: [
+					lng + (aim.center[0] - lng) * GLIDE_SHARE,
+					lat + (aim.center[1] - lat) * GLIDE_SHARE
+				],
+				elevation: elevation + (aim.elevation - elevation) * GLIDE_SHARE
+			});
 			requestAnimationFrame(glide);
 		};
 		requestAnimationFrame(glide);
+	}
+
+	// Whether the map's centre at CENTRE and ELEVATION lies within a pixel of AIM.
+	function closeEnough(shown: MapLibreMap, centre: LngLat, elevation: number, aim: Aim): boolean {
+		const pixelM = metresPerPixel(shown.getZoom(), centre[1]);
+		const groundM = distanceNm(centre[1], centre[0], aim.center[1], aim.center[0]) * METRES_PER_NM;
+		return Math.hypot(groundM, aim.elevation - elevation) <= GLIDE_DONE_PX * pixelM;
 	}
 
 	async function loadBasemap(): Promise<Basemap | null> {
@@ -326,8 +375,13 @@
 
 	function switchView(dimension: Dimension): void {
 		if (map === undefined || dimension === view3d.dimension) return;
-		if (dimension === '3d') void view3d.enter(map);
-		else view3d.leave(map);
+		if (dimension === '3d') {
+			void view3d.enter(map, () =>
+				followed === null ? null : followAim(followed, replay.now, '3d')
+			);
+		} else {
+			view3d.leave(map, followed === null ? null : followAim(followed, replay.now, '2d'));
+		}
 	}
 
 	function followedName(target: FollowTarget): string {
@@ -375,10 +429,7 @@
 				Loading the map…
 			</p>
 		{:else}
-			<!-- The 3D view draws its tracks at altitude, where markers on the ground would mislead. -->
-			{#if !is3d}
-				<MapOverlay {map} aircraft={markers} {closest} covered={covered.all} />
-			{/if}
+			<MapOverlay {map} {projector} aircraft={markers} {closest} covered={covered.all} />
 			<!-- Clear of the closest-approach label and the buttons. -->
 			<div
 				class={[

@@ -31,7 +31,23 @@ const view = {
 		aircraft('abc123', 'nearby')
 	]
 };
-const scene = new Scene3d(view, tracks);
+const marks = {
+	closest: [
+		[-81, 35.01, 5900],
+		[-81, 35.11, 7000]
+	] as const,
+	edges: [
+		{
+			address: 'a0b1c2',
+			side: 'end' as const,
+			time: at(20),
+			lat: 35.12,
+			lon: -81,
+			altitudeFt: 7000
+		}
+	]
+};
+const scene = new Scene3d(view, tracks, marks);
 
 describe('heightDrawnM', () => {
 	it('draws an altitude in metres, stretched', () => {
@@ -71,5 +87,27 @@ describe('Scene3d.at', () => {
 		expect(uprights.map((upright) => upright.part)).toEqual(['flown', 'flown', 'ahead']);
 		expect(uprights[1]?.top[2]).toBeCloseTo(heightDrawnM(5900), 9);
 		expect(uprights[1]?.foot[2]).toBe(0);
+	});
+});
+
+describe('Scene3d marks', () => {
+	it('raises the closest approach line to both aircraft', () => {
+		expect(scene.at(at(10)).closest).toEqual([
+			[-81, 35.01, heightDrawnM(5900)],
+			[-81, 35.11, heightDrawnM(7000)]
+		]);
+	});
+
+	it('rings each place a track starts or stops at its altitude, in its aircraft colour', () => {
+		expect(scene.at(at(10)).edges).toEqual([
+			{ role: 'threat', position: [-81, 35.12, heightDrawnM(7000)] }
+		]);
+	});
+
+	it('draws neither without them', () => {
+		const bare = new Scene3d(view, tracks, { closest: null, edges: [] }).at(at(10));
+
+		expect(bare.closest).toBeNull();
+		expect(bare.edges).toEqual([]);
 	});
 });

@@ -6,19 +6,29 @@
  * time a visitor switches, so 2D replays never download it.
  */
 
-import type { Map as MapLibreMap } from 'maplibre-gl';
+import type { Map as MapLibreMap, MapMovementEvent } from 'maplibre-gl';
+import type { ScreenProjector } from '#lib/replay/map-scene.js';
 import type { SceneFrame } from '#lib/replay/scene-3d.js';
 import type { MapPalette } from './map-style';
 import { setReplayLayersVisible } from './replay-layers';
 
 export type Dimension = '2d' | '3d';
+
+/** Where the camera turns to look: a point and its height drawn above the ground, in metres. */
+export interface Aim {
+	center: readonly [number, number];
+	elevation: number;
+}
 type Layers3d = typeof import('./replay-layers-3d');
 type Overlay = ReturnType<Layers3d['createOverlay']>;
 
 /** The tilt 3D opens at and Reset view returns to, in degrees from looking straight down. */
 export const TILT_3D_DEG = 50;
-/** The steepest tilt allowed, so the horizon never fills the view. */
-export const MAX_TILT_DEG = 60;
+/**
+ * The steepest tilt allowed, close to looking along the ground. The map centres on a followed
+ * aircraft at its drawn height, so the camera stays above it however far it tilts.
+ */
+export const MAX_TILT_DEG = 85;
 const TURN_MS = 400;
 
 let loading: Promise<Layers3d> | undefined;
@@ -36,10 +46,14 @@ export class View3d {
 	dimension: Dimension = $state('2d');
 	/** Loading deck.gl, after the switch to 3D and before the tracks are drawn. */
 	loading = $state(false);
+	/** Turning the camera into or out of 3D, which moving the map would cut short. */
+	turning = $state(false);
 	problem: string | null = $state(null);
 	#layers: Layers3d | undefined;
 	// Counts switches, so a switch made while deck.gl loads wins over the one that loaded it.
 	#switches = 0;
+	// Counts camera turns, so only the end of the latest one ends turning.
+	#turns = 0;
 	#overlay: Overlay | undefined;
 	readonly #reducedMotion: () => boolean;
 
@@ -48,8 +62,8 @@ export class View3d {
 		this.#reducedMotion = reducedMotion;
 	}
 
-	/** Show MAP in 3D, loading deck.gl the first time. */
-	async enter(map: MapLibreMap): Promise<void> {
+	/** Show MAP in 3D, loading deck.gl the first time, turning to AIM once loaded when given. */
+	async enter(map: MapLibreMap, aim: () => Aim | null): Promise<void> {
 		const switchedAt = ++this.#switches;
 		this.dimension = '3d';
 		this.problem = null;
@@ -70,22 +84,27 @@ export class View3d {
 		this.#overlay ??= this.#attach(map, this.#layers);
 		setReplayLayersVisible(map, false);
 		allowTurning(map, true);
-		map.easeTo({ pitch: TILT_3D_DEG, duration: this.#duration() });
+		this.#turn(map, { pitch: TILT_3D_DEG }, aim());
 	}
 
-	/** Show MAP flat and north up again. */
-	leave(map: MapLibreMap): void {
+	/** Show MAP flat and north up again, turning to AIM when given. */
+	leave(map: MapLibreMap, aim: Aim | null): void {
 		this.#switches++;
 		this.dimension = '2d';
 		this.#overlay?.setProps({ layers: [] });
 		setReplayLayersVisible(map, true);
 		allowTurning(map, false);
-		map.easeTo({ pitch: 0, bearing: 0, duration: this.#duration() });
+		this.#turn(map, { pitch: 0, bearing: 0 }, aim ?? { center: centreOf(map), elevation: 0 });
 	}
 
 	/** Turn MAP north up at the tilt 3D opens at. */
 	reset(map: MapLibreMap): void {
-		map.easeTo({ pitch: TILT_3D_DEG, bearing: 0, duration: this.#duration() });
+		this.#turn(map, { pitch: TILT_3D_DEG, bearing: 0 }, null);
+	}
+
+	/** Return how MAP places points on screen in 3D now, or null until deck.gl has loaded. */
+	projector(map: MapLibreMap): ScreenProjector | null {
+		return this.#layers?.screenProjector(map) ?? null;
 	}
 
 	/** Draw FRAME in PALETTE's colours, while 3D is shown. */
@@ -100,6 +119,31 @@ export class View3d {
 		this.#overlay = undefined;
 		this.dimension = '2d';
 		this.loading = false;
+		this.turning = false;
+		this.#turns++;
+	}
+
+	#turn(map: MapLibreMap, view: { pitch: number; bearing?: number }, aim: Aim | null): void {
+		const turn = ++this.#turns;
+		this.turning = true;
+		// A turn's own end carries its number, so the end of a movement it cuts short is not taken
+		// for its own.
+		const ended = (event: MapMovementEvent & { turn?: number }): void => {
+			if (event.turn !== turn) return;
+			map.off('moveend', ended);
+			if (turn === this.#turns) this.turning = false;
+		};
+		map.on('moveend', ended);
+		map.easeTo(
+			{
+				...view,
+				...(aim === null
+					? {}
+					: { center: [aim.center[0], aim.center[1]], elevation: aim.elevation }),
+				duration: this.#duration()
+			},
+			{ turn }
+		);
 	}
 
 	#attach(map: MapLibreMap, layers: Layers3d): Overlay {
@@ -127,4 +171,9 @@ function allowTurning(map: MapLibreMap, allow: boolean): void {
 		map.touchZoomRotate.disableRotation();
 		map.keyboard.disableRotation();
 	}
+}
+
+function centreOf(map: MapLibreMap): [number, number] {
+	const { lng, lat } = map.getCenter();
+	return [lng, lat];
 }

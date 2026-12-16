@@ -17,7 +17,11 @@ import {
 	closestApproachLine,
 	combinedBounds,
 	followedAddress,
+	followedMarker,
 	followedPosition,
+	metresPerPixel,
+	pointAhead,
+	screenHeadingDeg,
 	trendArrow,
 	zoomForScale
 } from './map-scene';
@@ -93,6 +97,13 @@ describe('closestApproachLine', () => {
 			event.cpa_horizontal_nm ?? NaN,
 			6
 		);
+	});
+
+	it('raises each end to the altitude of its aircraft, the published height apart', () => {
+		const line = closestApproachLine(view, tracks);
+		if (line === null) throw new Error('the fixture event must have a closest approach');
+
+		expect(Math.abs(line[0][2] - line[1][2])).toBeCloseTo(event.cpa_vertical_ft ?? NaN, -1);
 	});
 
 	it('is null for an event without a closest approach', () => {
@@ -209,5 +220,38 @@ describe('closestApproachLabel', () => {
 		const { box } = closestApproachLabel(flat, size, [everywhere, lessBelow], 16);
 
 		expect(box.top).toBeLessThan(200);
+	});
+});
+
+describe('followedMarker', () => {
+	it('gives the altitude of the followed aircraft with its position', () => {
+		const marker = followedMarker(view, mapTracks, cpa, 'advisory');
+
+		expect(marker?.position).toEqual(followedPosition(view, mapTracks, cpa, 'advisory'));
+		expect(marker?.altitudeFt).toBeGreaterThan(0);
+	});
+});
+
+describe('metresPerPixel', () => {
+	it('undoes zoomForScale', () => {
+		expect(metresPerPixel(zoomForScale(0.0215, 35), 35)).toBeCloseTo(0.0215 * 1852, 9);
+	});
+});
+
+describe('pointAhead', () => {
+	it('steps the given distance along the heading', () => {
+		const [lon, lat] = pointAhead([-81, 35], 0, 1852);
+
+		expect(lon).toBe(-81);
+		expect((lat - 35) * 60).toBeCloseTo(1, 2);
+	});
+});
+
+describe('screenHeadingDeg', () => {
+	it('measures clockwise from straight up the screen', () => {
+		expect(screenHeadingDeg({ x: 0, y: 0 }, { x: 0, y: -10 })).toBeCloseTo(0, 9);
+		expect(screenHeadingDeg({ x: 0, y: 0 }, { x: 10, y: 0 })).toBeCloseTo(90, 9);
+		expect(screenHeadingDeg({ x: 0, y: 0 }, { x: 0, y: 10 })).toBeCloseTo(180, 9);
+		expect(screenHeadingDeg({ x: 0, y: 0 }, { x: -10, y: 0 })).toBeCloseTo(270, 9);
 	});
 });
