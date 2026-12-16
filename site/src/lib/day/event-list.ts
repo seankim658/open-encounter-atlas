@@ -20,10 +20,17 @@ export interface ListOptions {
 	/** Text to find in a callsign or address. */
 	query: string;
 	threat: ThreatFilter;
+	/** An advisory text an event must have broadcast, or empty for any. */
+	advisory: string;
 	order: EventOrder;
 }
 
-export const DEFAULT_OPTIONS: ListOptions = { query: '', threat: 'all', order: 'earliest' };
+export const DEFAULT_OPTIONS: ListOptions = {
+	query: '',
+	threat: 'all',
+	advisory: '',
+	order: 'earliest'
+};
 
 export type ListItem =
 	| { kind: 'event'; event: EventRow }
@@ -34,7 +41,10 @@ export function listItems(events: readonly EventRow[], options: ListOptions): Li
 	const query = normalised(options.query);
 	const kept = itemsOf(events).filter((item) =>
 		eventsOf(item).some(
-			(event) => matchesThreat(event, options.threat) && matchesQuery(event, query)
+			(event) =>
+				matchesThreat(event, options.threat) &&
+				matchesAdvisory(event, options.advisory) &&
+				matchesQuery(event, query)
 		)
 	);
 	return kept.sort(ORDERINGS[options.order]);
@@ -44,6 +54,12 @@ export function listItems(events: readonly EventRow[], options: ListOptions): Li
 export function threatCounts(events: readonly EventRow[]): Record<ThreatFilter, number> {
 	const reported = events.filter((event) => matchesThreat(event, 'reported')).length;
 	return { all: events.length, reported, none: events.length - reported };
+}
+
+/** Return every advisory text EVENTS broadcast, once each, in alphabetical order. */
+export function advisoryChoices(events: readonly EventRow[]): string[] {
+	const texts = new Set(events.flatMap((event) => event.advisories));
+	return [...texts].sort((a, b) => a.localeCompare(b));
 }
 
 /** Return the events of ITEM, earliest first. */
@@ -56,6 +72,7 @@ export function parseListOptions(params: Pick<URLSearchParams, 'get'>): ListOpti
 	return {
 		query: params.get('q') ?? DEFAULT_OPTIONS.query,
 		threat: oneOf(params.get('threat'), THREAT_FILTERS, DEFAULT_OPTIONS.threat),
+		advisory: params.get('advisory') ?? DEFAULT_OPTIONS.advisory,
 		order: oneOf(params.get('order'), EVENT_ORDERS, DEFAULT_OPTIONS.order)
 	};
 }
@@ -64,6 +81,7 @@ export function parseListOptions(params: Pick<URLSearchParams, 'get'>): ListOpti
 export function writeListOptions(params: URLSearchParams, options: ListOptions): void {
 	setOrDelete(params, 'q', options.query.trim(), DEFAULT_OPTIONS.query);
 	setOrDelete(params, 'threat', options.threat, DEFAULT_OPTIONS.threat);
+	setOrDelete(params, 'advisory', options.advisory, DEFAULT_OPTIONS.advisory);
 	setOrDelete(params, 'order', options.order, DEFAULT_OPTIONS.order);
 }
 
@@ -106,6 +124,11 @@ function matchesThreat(event: EventRow, filter: ThreatFilter): boolean {
 	if (filter === 'all') return true;
 	const reported = event.threat_addresses.length > 0;
 	return filter === 'reported' ? reported : !reported;
+}
+
+// An advisory matches anywhere in the event's sequence, not only as its first.
+function matchesAdvisory(event: EventRow, advisory: string): boolean {
+	return advisory === '' || event.advisories.includes(advisory);
 }
 
 function matchesQuery(event: EventRow, query: string): boolean {

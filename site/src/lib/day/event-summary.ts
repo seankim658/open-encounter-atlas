@@ -19,7 +19,7 @@ export interface ThreatSummary {
 }
 
 export type ClosestSummary =
-	| { kind: 'measured'; text: string; atDataEdge: boolean }
+	| { kind: 'measured'; text: string; horizontal: string; vertical: string; atDataEdge: boolean }
 	| { kind: 'not-computed'; reason: string };
 
 export interface EventSummary {
@@ -61,9 +61,13 @@ export function encounterNote([first, second]: readonly [EventRow, EventRow]): s
 
 function closestOf(event: EventRow): ClosestSummary {
 	if (event.cpa_horizontal_nm !== null && event.cpa_vertical_ft !== null) {
+		const horizontal = `${decimal(event.cpa_horizontal_nm, 2)} nm`;
+		const vertical = `${wholeNumber(event.cpa_vertical_ft)} ft`;
 		return {
 			kind: 'measured',
-			text: `${decimal(event.cpa_horizontal_nm, 2)} nm · ${wholeNumber(event.cpa_vertical_ft)} ft`,
+			text: `${horizontal} · ${vertical}`,
+			horizontal,
+			vertical,
 			atDataEdge: event.cpa_at_data_edge === true
 		};
 	}

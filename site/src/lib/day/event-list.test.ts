@@ -6,6 +6,7 @@ import {
 	DEFAULT_OPTIONS,
 	eventsOf,
 	listItems,
+	advisoryChoices,
 	parseListOptions,
 	threatCounts,
 	writeListOptions,
@@ -72,6 +73,12 @@ describe('listItems', () => {
 		expect(list(events, { threat: 'none' })).toEqual([[UNPAIRED.event_key]]);
 	});
 
+	it('keeps an item when one of its events broadcast the advisory, at any point', () => {
+		expect(list(events, { advisory: 'Level Off' })).toEqual([[UNPAIRED.event_key]]);
+		expect(list(events, { advisory: 'Descend' })).toEqual([[JIA.event_key, PDT.event_key]]);
+		expect(list(events, { advisory: 'Clear of Conflict' })).toHaveLength(2);
+	});
+
 	it('finds a callsign without regard to case or spaces around it', () => {
 		expect(list(events, { query: '  jia5599 ' })).toEqual([[JIA.event_key, PDT.event_key]]);
 	});
@@ -96,11 +103,25 @@ describe('threatCounts', () => {
 	});
 });
 
+describe('advisoryChoices', () => {
+	it('lists each advisory text once, in alphabetical order', () => {
+		expect(advisoryChoices(events)).toEqual(
+			[...new Set(events.flatMap((event) => event.advisories))].sort((a, b) => a.localeCompare(b))
+		);
+		expect(advisoryChoices(events)).toContain('Level Off');
+	});
+});
+
 describe('list options in a page address', () => {
 	it('reads the options a query string names', () => {
-		const params = new URLSearchParams('q=JIA&threat=none&order=closest');
+		const params = new URLSearchParams('q=JIA&threat=none&advisory=Level+Off&order=closest');
 
-		expect(parseListOptions(params)).toEqual({ query: 'JIA', threat: 'none', order: 'closest' });
+		expect(parseListOptions(params)).toEqual({
+			query: 'JIA',
+			threat: 'none',
+			advisory: 'Level Off',
+			order: 'closest'
+		});
 	});
 
 	it('takes the default for an option it does not know', () => {
@@ -112,8 +133,13 @@ describe('list options in a page address', () => {
 	it('writes only options away from their defaults, keeping other parameters', () => {
 		const params = new URLSearchParams('threat=none&other=kept');
 
-		writeListOptions(params, { query: ' a71aa5 ', threat: 'all', order: 'latest' });
+		writeListOptions(params, {
+			query: ' a71aa5 ',
+			threat: 'all',
+			advisory: 'Climb',
+			order: 'latest'
+		});
 
-		expect(params.toString()).toBe('other=kept&q=a71aa5&order=latest');
+		expect(params.toString()).toBe('other=kept&q=a71aa5&advisory=Climb&order=latest');
 	});
 });

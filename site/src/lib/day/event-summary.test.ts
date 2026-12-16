@@ -30,6 +30,8 @@ describe('eventSummary', () => {
 		expect(summary.closest).toEqual({
 			kind: 'measured',
 			text: '0.52 nm · 213 ft',
+			horizontal: '0.52 nm',
+			vertical: '213 ft',
 			atDataEdge: false
 		});
 		expect(summary.position).toBe('35.519° N, 80.994° W');
