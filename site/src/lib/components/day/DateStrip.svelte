@@ -1,8 +1,11 @@
 <script lang="ts">
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import { parseDate, type DateValue } from '@internationalized/date';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { Calendar } from '#lib/components/ui/calendar/index.js';
+	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { tilePlans } from '#lib/day/date-strip.js';
 	import type { DateRange, StripDate } from '#lib/day/load-day.js';
 	import { longDate, shortDate, wholeNumber } from '#lib/format.js';
@@ -11,8 +14,18 @@
 		strip,
 		date,
 		range,
-		latest
-	}: { strip: StripDate[]; date: string; range: DateRange; latest: string | null } = $props();
+		latest,
+		withData
+	}: {
+		strip: StripDate[];
+		date: string;
+		range: DateRange;
+		latest: string | null;
+		withData: readonly string[];
+	} = $props();
+
+	let picking = $state(false);
+	const offered = $derived(new Set(withData));
 
 	const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -37,15 +50,15 @@
 		return events === 1 ? '1 event' : `${wholeNumber(events)} events`;
 	}
 
-	function openPicker(event: MouseEvent & { currentTarget: HTMLInputElement }): void {
-		// A click on the field itself would only focus its first part in some browsers.
-		event.currentTarget.showPicker();
+	// Dates without data stay on the calendar, greyed out, so a gap still shows as a gap.
+	function hasNoData(day: DateValue): boolean {
+		return !offered.has(day.toString());
 	}
 
-	function pick(event: Event & { currentTarget: HTMLInputElement }): void {
-		const picked = event.currentTarget.value;
-		if (picked === '' || picked === date) return;
-		void goto(resolve('/[date=date]', { date: picked }));
+	function pick(day: DateValue | undefined): void {
+		picking = false;
+		if (day === undefined || day.toString() === date) return;
+		void goto(resolve('/[date=date]', { date: day.toString() }));
 	}
 </script>
 
@@ -101,20 +114,24 @@
 			</a>
 		{/if}
 	{/each}
-	<!-- The browser's own date picker reaches any listed date beyond the strip. -->
-	<label
-		class="relative grid h-16 w-12 flex-none place-items-center rounded-md border border-border bg-card text-foreground focus-within:ring-3 focus-within:ring-ring/50 hover:border-foreground/40 sm:h-[72px] sm:w-14"
-	>
-		<CalendarIcon class="size-[18px]" aria-hidden="true" />
-		<input
-			type="date"
+	<Popover.Root bind:open={picking}>
+		<Popover.Trigger
 			aria-label="Pick another date"
-			min={range.first}
-			max={range.last}
-			value={date}
-			onclick={openPicker}
-			onchange={pick}
-			class="absolute inset-0 cursor-pointer opacity-0"
-		/>
-	</label>
+			class="grid h-16 w-12 flex-none place-items-center rounded-md border border-border bg-card text-foreground hover:border-foreground/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:h-[72px] sm:w-14"
+		>
+			<CalendarIcon class="size-[18px]" aria-hidden="true" />
+		</Popover.Trigger>
+		<Popover.Content align="end" class="w-auto p-0">
+			<Calendar
+				type="single"
+				value={parseDate(date)}
+				minValue={parseDate(range.first)}
+				maxValue={parseDate(range.last)}
+				isDateDisabled={hasNoData}
+				onValueChange={pick}
+				locale="en-GB"
+				weekStartsOn={0}
+			/>
+		</Popover.Content>
+	</Popover.Root>
 </nav>
