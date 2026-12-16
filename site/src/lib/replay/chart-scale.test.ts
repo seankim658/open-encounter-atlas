@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
 	altitudeRange,
 	altitudeTicks,
+	drawnWidth,
 	extentsOverlap,
 	labelExtent,
 	placeLabels,
 	linear,
 	runsPath,
+	SCRUBBER_PAD,
 	timeTicks,
 	type LabelRequest
 } from './chart-scale';
@@ -156,5 +158,15 @@ describe('placeLabels', () => {
 		const crowded = [100, 102, 104, 106, 108].map((x) => advisory(x, 'Clear of Conflict', 'start'));
 
 		expect(placeLabels(crowded, BOUNDS).at(-1)).toBeUndefined();
+	});
+});
+
+describe('drawnWidth', () => {
+	it('draws at the measured width', () => {
+		expect(drawnWidth(640)).toBe(640);
+	});
+
+	it('keeps a hidden drawing wider than its margins', () => {
+		expect(drawnWidth(0)).toBeGreaterThan(2 * SCRUBBER_PAD);
 	});
 });

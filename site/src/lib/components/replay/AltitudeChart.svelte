@@ -3,6 +3,7 @@
 	import {
 		altitudeRange,
 		altitudeTicks,
+		drawnWidth,
 		linear,
 		runsPath,
 		timeTicks
@@ -37,7 +38,8 @@
 	const event = $derived(view.event);
 	const shown = $derived(replay.window);
 	// The chart is as wide as the page gives it, so its text keeps its size on a phone.
-	let width = $state(860);
+	let measuredWidth = $state(860);
+	const width = $derived(drawnWidth(measuredWidth));
 	const plotWidth = $derived(width - LEFT - 12);
 	const lane = $derived(LANE_ROW * replay.marks.length + 10);
 	const height = $derived(lane + PLOT_HEIGHT + 24);
@@ -82,7 +84,7 @@
 	>
 		Altitude, ft · {label}
 	</h2>
-	<div bind:clientWidth={width}>
+	<div bind:clientWidth={measuredWidth}>
 		<svg
 			viewBox="0 0 {width} {height}"
 			class="block h-auto w-full"

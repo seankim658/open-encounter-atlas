@@ -4,6 +4,7 @@
 	import {
 		CHAR_WIDTH,
 		extentsOverlap,
+		drawnWidth,
 		labelExtent,
 		linear,
 		placeLabels,
@@ -46,7 +47,8 @@
 	const LOWER_ROW_Y = 88;
 
 	// The drawings are as wide as the page gives them, so their text keeps its size on a phone.
-	let width = $state(860);
+	let measuredWidth = $state(860);
+	const width = $derived(drawnWidth(measuredWidth));
 
 	const limit = $derived(config.ra.cpa_max_gap_seconds);
 	const event = $derived(view.event);
@@ -163,7 +165,7 @@
 	}
 </script>
 
-<div class="relative" bind:clientWidth={width}>
+<div class="relative" bind:clientWidth={measuredWidth}>
 	<svg
 		viewBox="0 0 {width} 92"
 		height="92"

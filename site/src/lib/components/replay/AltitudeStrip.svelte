@@ -3,6 +3,7 @@
 	import {
 		altitudeRange,
 		altitudeTicks,
+		drawnWidth,
 		linear,
 		runsPath,
 		SCRUBBER_PAD
@@ -31,7 +32,8 @@
 
 	// Drawn as wide as the scrubber above it, on the same time scale. Its height is fixed, so it
 	// never changes once its width is measured, which a slide opening it would show as a jump.
-	let width = $state(860);
+	let measuredWidth = $state(860);
+	const width = $derived(drawnWidth(measuredWidth));
 	const limit = $derived(config.ra.cpa_max_gap_seconds);
 	const shown = $derived(replay.window);
 	const event = $derived(view.event);
@@ -59,7 +61,7 @@
 	});
 </script>
 
-<div bind:clientWidth={width}>
+<div bind:clientWidth={measuredWidth}>
 	<svg
 		viewBox="0 0 {width} {HEIGHT + 2 * TOP}"
 		height={HEIGHT + 2 * TOP}

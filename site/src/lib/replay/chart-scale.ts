@@ -17,6 +17,17 @@ export type Anchor = 'start' | 'middle' | 'end';
 /** The scrubber's margin either side of its track, which drawings lined up under it share. */
 export const SCRUBBER_PAD = 14;
 
+/**
+ * The narrowest a time drawing is drawn. A hidden one measures 0 wide, and below its margins
+ * its time scale would run backwards.
+ */
+export const MIN_DRAWN_WIDTH = 120;
+
+/** Return the width to draw at for a drawing measured MEASURED pixels wide. */
+export function drawnWidth(measured: number): number {
+	return Math.max(measured, MIN_DRAWN_WIDTH);
+}
+
 /** Average glyph widths at 11 px, for placing labels without measuring them. */
 export const CHAR_WIDTH = { sans: 6, mono: 6.7 } as const;
 
