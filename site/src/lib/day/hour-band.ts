@@ -91,8 +91,8 @@ export function placeBandLabels(
 	});
 }
 
-// Where TIME, in milliseconds, falls in DATE's UTC day, from 0 at its midnight to 1 at the next.
-function dayFraction(time: number, date: string): number {
+/** Return where TIME, in milliseconds, falls in DATE's UTC day, from 0 at its midnight to 1 at the next. */
+export function dayFraction(time: number, date: string): number {
 	const midnight = Date.parse(`${date}T00:00:00Z`);
 	return Math.min(1, Math.max(0, (time - midnight) / MILLISECONDS_PER_DAY));
 }

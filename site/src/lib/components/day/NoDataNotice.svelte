@@ -6,21 +6,22 @@
 
 <section
 	aria-labelledby="no-data-heading"
-	class="h-full rounded-lg border border-border bg-card p-5 sm:p-6"
+	class="flex h-full flex-col gap-3 rounded-lg border border-border bg-card px-5 py-5 sm:px-6"
 >
-	<p class="mb-1.5 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-		Source status: {entry.source_status}
-	</p>
-	<h2 id="no-data-heading" class="font-serif text-2xl font-semibold">No data for this date</h2>
-	<p class="mt-2 text-[17px] leading-relaxed text-ink-soft">
+	<h2
+		id="no-data-heading"
+		class="text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase"
+	>
+		Why there is no data
+	</h2>
+	<p class="text-[15px] leading-relaxed text-prose">
 		{#if entry.source_status === 'missing'}
-			No usable archive release has been published for this date. Late releases are picked up for up
-			to 30 days.
+			adsb.lol has not published a usable archive for this date yet. Late archives are picked up for
+			up to 30 days.
 		{:else}
-			The archive release for this date could not be used, so there is no telling whether any
+			adsb.lol’s archive for this date could not be read, so there is no way to tell whether any
 			advisories happened.
 		{/if}
 	</p>
-	<p class="mt-3 font-semibold">This is not a day with zero events.</p>
-	<p class="mt-3 text-sm text-muted-foreground">No files to download for this date.</p>
+	<p class="text-[15px] font-medium">This is a gap in the record, not a quiet day.</p>
 </section>

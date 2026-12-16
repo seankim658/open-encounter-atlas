@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { EventRow } from '#lib/data/published-columns.js';
 import { PublishedData } from '#lib/data/published-data.js';
 import { EVENT_DATE, FIXTURE_BASE, fixtureFetcher } from '#lib/testing/fixtures.js';
-import { bandMarks, hourCounts, placeBandLabels, type BandMark } from './hour-band';
+import { bandMarks, dayFraction, hourCounts, placeBandLabels, type BandMark } from './hour-band';
 import { loadDay } from './load-day';
 
 async function fixtureEvents(): Promise<EventRow[]> {
@@ -70,5 +70,13 @@ describe('hourCounts', () => {
 		expect(counts).toHaveLength(24);
 		expect([counts[1], counts[20]]).toEqual([2, 1]);
 		expect(counts.reduce((sum, count) => sum + count, 0)).toBe(3);
+	});
+});
+
+describe('dayFraction', () => {
+	it('places a time across its UTC day, keeping a time outside it at the nearer end', () => {
+		expect(dayFraction(Date.parse('2026-11-29T06:00:00Z'), EVENT_DATE)).toBe(0.25);
+		expect(dayFraction(Date.parse('2026-11-30T01:00:00Z'), EVENT_DATE)).toBe(1);
+		expect(dayFraction(Date.parse('2026-11-28T23:00:00Z'), EVENT_DATE)).toBe(0);
 	});
 });

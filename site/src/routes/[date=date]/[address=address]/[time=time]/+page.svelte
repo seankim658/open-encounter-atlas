@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import { showInHeader } from '#lib/components/site/header-content.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import HourBand from '#lib/components/day/HourBand.svelte';
 	import AdvisoryTable from '#lib/components/replay/AdvisoryTable.svelte';
 	import AircraftNow from '#lib/components/replay/AircraftNow.svelte';
 	import AircraftPanel from '#lib/components/replay/AircraftPanel.svelte';
@@ -26,6 +27,7 @@
 	import { ReplayState } from '#lib/replay/replay-state.svelte.js';
 	import { clipSpan, focusCentre, marksOf } from '#lib/replay/timeline.js';
 	import { trackEdges } from '#lib/replay/track-edges.js';
+	import { eventParams } from '#lib/routes/event-address.js';
 	import { tracksByAddress, type Track } from '#lib/replay/track.js';
 	import type { PageProps } from './$types';
 
@@ -103,8 +105,11 @@
 	}
 
 	const title = $derived(
-		replay.status === 'ok' ? headline(replay.view) : `No data for ${longDate(own.data.date)}`
+		replay.status === 'ok' ? headline(replay.view) : 'Nothing to replay for this event'
 	);
+	// The event a link to a date without data names, which can still be told by its address.
+	const asked = $derived(eventParams(own.data.eventKey));
+	const askedTime = $derived(Date.parse(`${asked.date}T${asked.time}Z`));
 </script>
 
 <svelte:head>
@@ -209,16 +214,39 @@
 				dictionaryPath={replay.dictionaryPath}
 			/>
 		{:else}
-			<h1 class="font-serif text-3xl font-semibold">No data for {longDate(own.data.date)}</h1>
-			<p class="mt-3 max-w-[64ch] text-[17px] leading-relaxed text-prose">
-				{#if replay.entry.source_status === 'missing'}
-					adsb.lol published no usable archive for this date, so there is no data for it. That is
-					not the same as a day without advisories.
-				{:else}
-					The archive release for this date could not be used, so there is no data for it. That is
-					not the same as a day without advisories.
-				{/if}
-			</p>
+			<div class="flex max-w-[1216px] flex-col gap-5">
+				<div>
+					<p class="mb-1.5 font-mono text-[13px] text-muted-foreground">
+						{asked.address} · {asked.time} UTC · {longDate(asked.date)}
+					</p>
+					<h1 class="font-serif text-[28px] leading-tight font-semibold sm:text-[38px]">
+						Nothing to replay for this event
+					</h1>
+				</div>
+				<p class="max-w-[62ch] text-[17px] leading-relaxed text-prose">
+					{#if replay.entry.source_status === 'missing'}
+						adsb.lol has not published a usable archive for {longDate(asked.date)} yet, so there are no
+						tracks, advisories or aircraft records to show. Late archives are picked up for up to 30 days,
+						so this link may work later.
+					{:else}
+						adsb.lol’s archive for {longDate(asked.date)} could not be read, so there are no tracks, advisories
+						or aircraft records to show.
+					{/if}
+				</p>
+				<HourBand
+					date={asked.date}
+					events={null}
+					moment={{ time: askedTime, label: `${asked.time.slice(0, 8)}, this event` }}
+				/>
+				<div class="flex flex-col gap-2.5 sm:flex-row">
+					<Button href={resolve('/[date=date]', { date: asked.date })} size="lg" class="h-11 px-4">
+						Open {shortDate(asked.date)}
+					</Button>
+					<Button href={resolve('/')} variant="outline" size="lg" class="h-11 px-4">
+						Go to the latest date
+					</Button>
+				</div>
+			</div>
 		{/if}
 	</main>
 {/if}

@@ -1,13 +1,32 @@
 <script lang="ts">
 	import type { EventRow } from '#lib/data/published-columns.js';
-	import { bandMarks, hourCounts, MAX_MARKS, placeBandLabels } from '#lib/day/hour-band.js';
+	import {
+		bandMarks,
+		dayFraction,
+		hourCounts,
+		MAX_MARKS,
+		placeBandLabels
+	} from '#lib/day/hour-band.js';
 	import { utcClock, wholeNumber } from '#lib/format.js';
 
-	let { date, events }: { date: string; events: readonly EventRow[] | null } = $props();
+	let {
+		date,
+		events,
+		moment = null
+	}: {
+		date: string;
+		events: readonly EventRow[] | null;
+		/** A time to mark across the band, in milliseconds, with its label. */
+		moment?: { time: number; label: string } | null;
+	} = $props();
+
+	// Past this far across the band, the moment's label sits left of its line.
+	const LABEL_FLIP = 0.75;
 
 	// Before the band is measured, labels are placed as if it were a phone's width.
 	let width = $state(300);
 
+	const momentAt = $derived(moment === null ? 0 : dayFraction(moment.time, date));
 	const marks = $derived(events === null ? [] : bandMarks(events, date));
 	const byHour = $derived(events !== null && marks.length > MAX_MARKS);
 	const counts = $derived(byHour && events !== null ? hourCounts(events, date) : []);
@@ -107,6 +126,21 @@
 						</span>
 					{/if}
 				{/each}
+			{/if}
+			{#if moment !== null}
+				<span
+					class="absolute -inset-y-1.5 w-0.5 -translate-x-1/2 bg-foreground"
+					style:left="{momentAt * 100}%"
+				></span>
+				<span
+					class={[
+						'absolute top-1/2 -translate-y-1/2 rounded border border-border bg-card px-2 py-0.5 font-mono text-xs whitespace-nowrap',
+						momentAt > LABEL_FLIP ? '-translate-x-[calc(100%+8px)]' : 'translate-x-2'
+					]}
+					style:left="{momentAt * 100}%"
+				>
+					{moment.label}
+				</span>
 			{/if}
 		</div>
 	</div>

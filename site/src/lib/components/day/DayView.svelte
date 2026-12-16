@@ -48,10 +48,13 @@
 	/>
 </div>
 <!-- One grid, so a phone can stack the parts in another order without repeating any. On a wide
-	screen the map spans the side column's two cards, and the second takes up any slack, so both
-	columns end level. -->
+	screen the map spans the side column's two cards, one of which takes up any slack, so both
+	columns end level: the files, or on a date without data the reason why. -->
 <div
-	class="mt-5 grid grid-cols-1 gap-4 [grid-template-areas:'map'_'band'_'numbers'_'events'_'files'] sm:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)] lg:grid-rows-[auto_1fr] lg:[grid-template-areas:'map_numbers'_'map_files'_'band_band'_'events_events']"
+	class={[
+		"mt-5 grid grid-cols-1 gap-4 [grid-template-areas:'map'_'band'_'numbers'_'events'_'files'] sm:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)] lg:[grid-template-areas:'map_numbers'_'map_files'_'band_band'_'events_events']",
+		day.status === 'no-data' ? 'lg:grid-rows-[1fr_auto]' : 'lg:grid-rows-[auto_1fr]'
+	]}
 >
 	<DayMap class="[grid-area:map]" events={day.status === 'ok' ? day.events : null} />
 	<div class="[grid-area:numbers]">
