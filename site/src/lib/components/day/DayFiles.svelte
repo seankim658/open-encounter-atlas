@@ -42,7 +42,8 @@
 				<dd>
 					<a
 						href={repositoryUrl(entry.source_repository).href}
-						rel="external"
+						target="_blank"
+						rel="external noopener noreferrer"
 						class="font-mono break-all"
 					>
 						{entry.source_repository}<ExternalLink
@@ -57,7 +58,8 @@
 				<dd>
 					<a
 						href={releaseUrl(entry.source_repository, entry.source_release).href}
-						rel="external"
+						target="_blank"
+						rel="external noopener noreferrer"
 						class="font-mono break-all"
 					>
 						{entry.source_release}<ExternalLink
@@ -71,7 +73,12 @@
 		<ul class="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-1" aria-label="Downloads">
 			{#each entry.files as file (file.path)}
 				<li>
-					<a href={dataFileUrl(base, file.path).href} rel="external" class={fileLink}>
+					<a
+						href={dataFileUrl(base, file.path).href}
+						target="_blank"
+						rel="external noopener noreferrer"
+						class={fileLink}
+					>
 						<Download class="size-4 flex-none" aria-hidden="true" />
 						<span class="sm:flex-1">{LABELS[file.kind] ?? file.kind}</span>
 						<span class="text-xs text-muted-foreground max-sm:sr-only">Parquet</span>
@@ -79,7 +86,12 @@
 				</li>
 			{/each}
 			<li class="max-sm:hidden">
-				<a href={dataFileUrl(base, dictionaryPath).href} rel="external" class={fileLink}>
+				<a
+					href={dataFileUrl(base, dictionaryPath).href}
+					target="_blank"
+					rel="external noopener noreferrer"
+					class={fileLink}
+				>
 					<Download class="size-4 flex-none" aria-hidden="true" />
 					<span class="flex-1">Data dictionary</span>
 					<span class="text-xs text-muted-foreground">Markdown</span>
@@ -87,7 +99,11 @@
 			</li>
 		</ul>
 		<p class="text-[13px] text-muted-foreground sm:hidden">
-			All Parquet. <a href={dataFileUrl(base, dictionaryPath).href} rel="external">
+			All Parquet. <a
+				href={dataFileUrl(base, dictionaryPath).href}
+				target="_blank"
+				rel="external noopener noreferrer"
+			>
 				Data dictionary
 			</a>
 		</p>
