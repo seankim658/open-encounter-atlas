@@ -10,8 +10,6 @@ CONFIG_DIR=/etc/open-encounter-atlas
 INSTALL_ENV_FILE="$CONFIG_DIR/install.env"
 STATE_DIR=/var/lib/open-encounter-atlas
 SCRATCH_DIR=/var/cache/open-encounter-atlas
-# The settings install.env holds, which a stage's own settings file leaves out.
-INSTALL_SETTINGS='^(ATLAS_GIT_COMMIT|ATLAS_SCRATCH_DIR|ATLAS_BATCH_LOCK_FILE)='
 SERVICE_USER=atlas
 UNIT_DIR=/etc/systemd/system
 STAGES=(fetch extract ra publish)
@@ -61,10 +59,7 @@ ensure_env_files() {
   for stage in "${STAGES[@]}"; do
     file="$CONFIG_DIR/$stage.env"
     [[ -f $file ]] && continue
-    (
-      umask 077
-      sed -E "s/$INSTALL_SETTINGS/# Set by install.env. &/" "$REPO/.env.example" >"$file"
-    )
+    install -m 0600 "$REPO/.env.example" "$file"
     created+=("$file")
   done
   if ((${#created[@]} > 0)); then
