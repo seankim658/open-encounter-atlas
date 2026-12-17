@@ -29,7 +29,7 @@
 		},
 		{
 			title: 'No rankings',
-			text: 'Airlines, operators and airframes are never ranked. Counts follow traffic and receiver coverage. A ranking would mislead.'
+			text: 'Airlines, operators and airframes are never ranked. Counts follow traffic and receiver coverage.'
 		},
 		{ title: 'No names', text: 'Pilots and crew are never named.' },
 		{
@@ -51,24 +51,24 @@
 >
 	<InfoSection section={sections.tcas}>
 		<p>
-			TCAS is the Traffic Alert and Collision Avoidance System. Airliners and many business jets
-			carry it. It watches the transponders of nearby aircraft and predicts how close each one will
+			TCAS is the Traffic Alert and Collision Avoidance System that airliners (and many business jets)
+			carry. It watches the transponders of nearby aircraft and predicts how close each one will
 			come.
 		</p>
 		<p>
 			TCAS first warns the crew with a traffic advisory when another aircraft starts to close in.
-			This is a caution to look out for the traffic. Aircraft do not broadcast traffic advisories.
-			They are not in the data.
+			This is a caution to look out for the traffic. Aircraft do not broadcast traffic advisories 
+      (these are not in the data).
 		</p>
 		<p>
 			A resolution advisory (RA) comes next if the risk grows. This is an instruction to the crew,
 			such as Climb, Descend or Level Off. Two aircraft that both carry TCAS coordinate their
-			instructions. The aircraft’s transponder reports each RA while it lasts. Ground receivers pick
-			up these reports. This site is built from them.
+			instructions and the aircraft’s transponder reports each RA while it lasts. Ground receivers can
+      pick up these reports (from which this site is built off of).
 		</p>
 		<p>
 			An RA shows that the system reacted. It does not show that anything went wrong. The broadcasts
-			cannot show what clearance each crew held. The site follows four rules because of this.
+			cannot show what clearance each crew held. The site follows four rules as a result of this.
 		</p>
 		<ul class="m-0 grid max-w-[760px] list-none gap-3 p-0 sm:grid-cols-2">
 			{#each principles as principle (principle.title)}
