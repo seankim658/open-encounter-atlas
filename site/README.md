@@ -39,3 +39,13 @@ PUBLIC_BASEMAP_URL=https://data.openencounteratlas.com/basemap/
 The basemap is never staged, so `PUBLIC_BASEMAP_URL` points the map at the live one. Leave it out and the map draws the tracks on plain ground.
 
 `pnpm dev` and `pnpm preview` then serve the copy on port 4174, or the port `ATLAS_LOCAL_DATA_PORT` names, as the public bucket serves the published files, with byte ranges, ETags and cross-origin reads. The site reads it from another origin, as it reads the data domain, so a local replay follows the same rules as the live site.
+
+## Reviewing replays before a release
+
+Before a layer is first released, a maintainer replays a random sample of its events against staging and notes whether each looks plausible. Copy staging as above, then draw the sample from the repository root:
+
+```bash
+uv run python scripts/review_sample.py
+```
+
+It draws 50 advisory events spread over the staged dates, needing at least 14 dates with events, and writes a checklist to `data/review/ra-review-seed-1.csv`, which git ignores. Each row has the event's replay address on `pnpm dev`, and empty `plausible` and `notes` columns to fill in. `--seed` draws a different sample, `--site` names another address the site runs at, and `--output` names another file. It never replaces a checklist that already exists.
