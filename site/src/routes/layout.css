@@ -143,8 +143,9 @@
 	body {
 		@apply bg-background text-foreground;
 	}
+	/* The page stops at its top and bottom instead of stretching past them and springing back. */
 	html {
-		@apply font-sans;
+		@apply overscroll-y-none font-sans;
 	}
 	/* Text colour inherits as a resolved value, so a light part sets its own. */
 	.theme-light {
