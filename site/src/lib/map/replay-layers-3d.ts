@@ -31,9 +31,11 @@ const STROKE: Record<Part, { widthPx: number; opacity: number }> = {
 	flown: { widthPx: 3.5, opacity: 1 },
 	ahead: { widthPx: 2, opacity: 0.55 }
 };
-const CASING_PX = 3;
+// A narrow casing keeps the 25 ft steps of a reported altitude from looking larger than they are.
+const CASING_PX = 1.5;
 const CASING_OPACITY: Record<Part, number> = { flown: 0.9, ahead: 0.6 };
 const DOT_RADIUS_PX: Record<Part, number> = { flown: 3, ahead: 2.5 };
+const DOT_OUTLINE_PX = 1.5;
 // Each aircraft's shadow and uprights take its colour, so they read as its own.
 const UPRIGHT = { widthPx: 1, opacity: { flown: 0.5, ahead: 0.25 } satisfies Record<Part, number> };
 const SHADOW = { widthPx: 2, opacity: 0.35 };
@@ -140,7 +142,7 @@ function trackLayers(frame: SceneFrame, palette: MapPalette): Layer[] {
 			getRadius: (each) => DOT_RADIUS_PX[each.part],
 			radiusUnits: 'pixels',
 			stroked: true,
-			getLineWidth: CASING_PX / 2,
+			getLineWidth: DOT_OUTLINE_PX,
 			lineWidthUnits: 'pixels',
 			billboard: true
 		})
