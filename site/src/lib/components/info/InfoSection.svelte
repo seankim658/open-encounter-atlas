@@ -12,7 +12,8 @@
 >
 	<h2
 		id={section.id}
-		class="mb-3.5 scroll-mt-6 font-serif text-2xl leading-tight font-semibold text-foreground sm:text-[28px]"
+		tabindex="-1"
+		class="mb-3.5 scroll-mt-6 font-serif text-2xl leading-tight font-semibold text-foreground outline-none sm:text-[28px]"
 	>
 		{section.title}
 	</h2>

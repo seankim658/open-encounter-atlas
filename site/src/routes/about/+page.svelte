@@ -14,7 +14,7 @@
 	const dictionary = dataFileUrl(new URL(PUBLIC_DATA_URL), DATA_DICTIONARY_PATH).href;
 
 	const sections = {
-		signals: { id: 'signals', title: 'Signals, not verdicts' },
+		tcas: { id: 'tcas', title: 'Collision avoidance (TCAS)' },
 		source: { id: 'source', title: 'Where the data comes from' },
 		method: { id: 'method', title: 'How events are built' },
 		replay: { id: 'replay', title: 'What a replay shows' },
@@ -29,12 +29,12 @@
 		},
 		{
 			title: 'No rankings',
-			text: 'Airlines, operators and airframes are never ranked. Counts follow traffic and receiver coverage, so a ranking would mislead.'
+			text: 'Airlines, operators and airframes are never ranked. Counts follow traffic and receiver coverage. A ranking would mislead.'
 		},
 		{ title: 'No names', text: 'Pilots and crew are never named.' },
 		{
 			title: 'No guessing',
-			text: 'When an advisory names no threat, the threat stays blank. We do not pick the nearest aircraft for it.'
+			text: 'An advisory that names no threat keeps a blank threat. We do not pick the nearest aircraft for it.'
 		}
 	];
 </script>
@@ -45,20 +45,30 @@
 
 <InfoPage
 	eyebrow="About"
-	title="An open record of what aircraft broadcast, and what it can’t tell you"
-	lede="Open Encounter Atlas turns a public archive of aircraft broadcasts into daily files of collision avoidance advisories, and a site to replay them. Here is how, and where its limits are."
+	title="TCAS resolution advisories in US airspace, from open data"
+	lede="Open Encounter Atlas turns a public archive of aircraft broadcasts into daily files of collision avoidance advisories and a site that replays them."
 	sections={Object.values(sections)}
 >
-	<InfoSection section={sections.signals}>
+	<InfoSection section={sections.tcas}>
 		<p>
-			A resolution advisory is an instruction from an aircraft’s collision avoidance system (TCAS)
-			to its crew: climb, descend, or hold vertical speed. The aircraft broadcasts it, and that
-			broadcast is what we record.
+			TCAS is the Traffic Alert and Collision Avoidance System. Airliners and many business jets
+			carry it. It watches the transponders of nearby aircraft and predicts how close each one will
+			come.
 		</p>
 		<p>
-			An advisory shows that the system reacted. It does not show that anything went wrong.
-			Broadcasts cannot show what clearance each crew held, so we show motion and distances and
-			leave judgement out.
+			TCAS first warns the crew with a traffic advisory when another aircraft starts to close in.
+			This is a caution to look out for the traffic. Aircraft do not broadcast traffic advisories.
+			They are not in the data.
+		</p>
+		<p>
+			A resolution advisory (RA) comes next if the risk grows. This is an instruction to the crew,
+			such as Climb, Descend or Level Off. Two aircraft that both carry TCAS coordinate their
+			instructions. The aircraft’s transponder reports each RA while it lasts. Ground receivers pick
+			up these reports. This site is built from them.
+		</p>
+		<p>
+			An RA shows that the system reacted. It does not show that anything went wrong. The broadcasts
+			cannot show what clearance each crew held. The site follows four rules because of this.
 		</p>
 		<ul class="m-0 grid max-w-[760px] list-none gap-3 p-0 sm:grid-cols-2">
 			{#each principles as principle (principle.title)}
