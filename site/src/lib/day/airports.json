@@ -1,0 +1,58 @@
+{
+	"airports": [
+		{
+			"code": "ATL",
+			"name": "Hartsfield/Jackson Atlanta International",
+			"lon": -84.428,
+			"lat": 33.637
+		},
+		{ "code": "DFW", "name": "Dallas-Fort Worth International", "lon": -97.038, "lat": 32.897 },
+		{ "code": "ORD", "name": "Chicago O'Hare International", "lon": -87.908, "lat": 41.977 },
+		{ "code": "DEN", "name": "Denver International", "lon": -104.673, "lat": 39.862 },
+		{ "code": "LAX", "name": "Los Angeles International", "lon": -118.408, "lat": 33.942 },
+		{ "code": "JFK", "name": "John F Kennedy International", "lon": -73.779, "lat": 40.64 },
+		{ "code": "MCO", "name": "Orlando International", "lon": -81.309, "lat": 28.429 },
+		{ "code": "LAS", "name": "Harry Reid International", "lon": -115.152, "lat": 36.08 },
+		{ "code": "MIA", "name": "Miami International", "lon": -80.29, "lat": 25.795 },
+		{ "code": "SFO", "name": "San Francisco International", "lon": -122.375, "lat": 37.619 },
+		{ "code": "CLT", "name": "Charlotte/Douglas International", "lon": -80.951, "lat": 35.213 },
+		{ "code": "SEA", "name": "Seattle-Tacoma International", "lon": -122.312, "lat": 47.45 },
+		{ "code": "PHX", "name": "Phoenix Sky Harbor International", "lon": -112.012, "lat": 33.434 },
+		{ "code": "EWR", "name": "Newark Liberty International", "lon": -74.169, "lat": 40.692 },
+		{ "code": "IAH", "name": "George Bush Intcntl/Houston", "lon": -95.341, "lat": 29.984 },
+		{
+			"code": "BOS",
+			"name": "General Edward Lawrence Logan International",
+			"lon": -71.006,
+			"lat": 42.363
+		},
+		{
+			"code": "MSP",
+			"name": "Minneapolis-St Paul International/Wold-Chamberlain",
+			"lon": -93.222,
+			"lat": 44.882
+		},
+		{ "code": "DTW", "name": "Detroit Metro Wayne County", "lon": -83.353, "lat": 42.212 },
+		{ "code": "LGA", "name": "Laguardia", "lon": -73.873, "lat": 40.777 },
+		{
+			"code": "FLL",
+			"name": "Fort Lauderdale/Hollywood International",
+			"lon": -80.15,
+			"lat": 26.072
+		},
+		{ "code": "PHL", "name": "Philadelphia International", "lon": -75.241, "lat": 39.872 },
+		{ "code": "IAD", "name": "Washington Dulles International", "lon": -77.46, "lat": 38.947 },
+		{ "code": "SLC", "name": "Salt Lake City International", "lon": -111.978, "lat": 40.788 },
+		{ "code": "SAN", "name": "San Diego International", "lon": -117.19, "lat": 32.734 },
+		{ "code": "BNA", "name": "Nashville International", "lon": -86.678, "lat": 36.124 },
+		{
+			"code": "BWI",
+			"name": "Baltimore/Washington International Thurgood Marshall",
+			"lon": -76.669,
+			"lat": 39.176
+		},
+		{ "code": "TPA", "name": "Tampa International", "lon": -82.533, "lat": 27.975 },
+		{ "code": "DCA", "name": "Ronald Reagan Washington Ntl", "lon": -77.038, "lat": 38.851 },
+		{ "code": "AUS", "name": "Austin-Bergstrom International", "lon": -97.67, "lat": 30.195 }
+	]
+}

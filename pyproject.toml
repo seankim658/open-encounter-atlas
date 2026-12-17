@@ -98,10 +98,10 @@ mypy_path = [
 explicit_package_bases = true
 plugins = ["pydantic.mypy"]
 
-# scripts/build_region.py declares its own dependencies and runs apart from
-# the project, so its geometry libraries are not installed here.
+# Scripts that declare their own dependencies run apart from the project, so
+# those libraries are not installed here.
 [[tool.mypy.overrides]]
-module = ["numpy", "numpy.*", "pyproj", "pyproj.*", "shapefile", "shapely", "shapely.*"]
+module = ["numpy", "numpy.*", "openpyxl", "pyproj", "pyproj.*", "shapefile", "shapely", "shapely.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
