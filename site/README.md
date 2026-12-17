@@ -4,7 +4,34 @@ The static website at openencounteratlas.com, built with SvelteKit's static adap
 
 ## Hosting
 
-The published files change every night without a rebuild, so every page renders in the browser, and the build writes one page, `index.html`, that loads the site and shows whichever page its address names. A host must answer every address it has no file for with `index.html`. Cloudflare Pages does so for any site without a top-level `404.html`. Other hosts need a rewrite rule, such as nginx's `try_files $uri /index.html`.
+The published files change every night without a rebuild, so every page renders in the browser, and the build writes one page, `index.html`, that loads the site and shows whichever page its address names. The live site is served by a Cloudflare Worker with no code of its own, set up in `wrangler.jsonc`. It answers every address it has no file for with `index.html`. Other hosts need a rewrite rule, such as nginx's `try_files $uri /index.html`.
+
+### Deploying
+
+Deploy from the repository root, on `main` with every change committed.
+
+```bash
+bash scripts/deploy_site.sh --dry-run
+bash scripts/deploy_site.sh
+```
+
+The script builds the commit `main` points at in a fresh copy of the repository, so `site/.env` and other files git does not track never reach the live site. It installs the packages from the lock file, runs the site's lint, type checks and tests, builds against `https://data.openencounteratlas.com/`, and deploys with wrangler, naming the commit in the deployment's message. A failure at any step uploads nothing, so the live site stays as it was. `--dry-run` stops before uploading.
+
+The site shows no data until the public bucket holds the advisory files, so deploy it for the first time after the layer's first release.
+
+### Setting up Cloudflare once
+
+1. Sign in to Cloudflare from this machine. Wrangler opens a browser to approve it, and no Git host is linked to the account.
+
+   ```bash
+   pnpm --dir site exec wrangler login
+   ```
+
+2. Make sure `openencounteratlas.com` itself has no DNS record. The first deploy creates the record that points the domain at the Worker, and it cannot replace one that exists.
+3. Redirect `www`. Add a DNS record for `www`, type `A`, address `192.0.2.1`, proxied. Nothing ever reaches that address, since every request is redirected first. Then add a redirect rule from the "Redirect from WWW to root" template under Rules, as a permanent redirect that keeps the path and query.
+4. Check that Web Analytics counts the site, under Analytics & Logs, with automatic setup for `openencounteratlas.com`. Cloudflare adds its script to the site's pages, and it sets no cookies.
+
+`wrangler.jsonc` turns off the Worker's `workers.dev` address and its preview addresses, so the site has one address.
 
 ## Development
 

@@ -20,7 +20,7 @@ bash scripts/check.sh
 
 ## The site
 
-The website lives in `site/`, a SvelteKit project managed with pnpm. `site/README.md` describes how to run it. The check script checks it with the pipeline, and `bash scripts/check.sh --packages site` checks it alone.
+The website lives in `site/`, a SvelteKit project managed with pnpm. `site/README.md` describes how to run and deploy it. The check script checks it with the pipeline, and `bash scripts/check.sh --packages site` checks it alone.
 
 ## Running fetch
 

@@ -1,0 +1,17 @@
+// The site, served as static files by a Cloudflare Worker with no code of its own.
+// scripts/deploy_site.sh builds it and deploys it with this file.
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "open-encounter-atlas",
+	"compatibility_date": "2026-12-17",
+	"assets": {
+		"directory": "./build",
+		// Every page renders in the browser, so an address with no file of its own, such as a
+		// replay page, gets index.html and the site works out what to show.
+		"not_found_handling": "single-page-application"
+	},
+	// The site has one address. www redirects to it by a rule on the domain, not by this Worker.
+	"routes": [{ "pattern": "openencounteratlas.com", "custom_domain": true }],
+	"workers_dev": false,
+	"preview_urls": false
+}
