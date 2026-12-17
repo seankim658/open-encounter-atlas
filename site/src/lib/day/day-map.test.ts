@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { EventRow } from '#lib/data/published-columns.js';
 import { PublishedData } from '#lib/data/published-data.js';
 import { EVENT_DATE, FIXTURE_BASE, fixtureFetcher } from '#lib/testing/fixtures.js';
-import { DAY_MAP, mapMarks, placeMapLabels, type MapMark } from './day-map';
+import {
+	AIRPORT_MARKS,
+	DAY_MAP,
+	mapMarks,
+	placeAirportCodes,
+	placeMapLabels,
+	type AirportMark,
+	type MapMark
+} from './day-map';
 import { loadDay } from './load-day';
 
 async function fixtureEvents(): Promise<EventRow[]> {
@@ -25,6 +33,28 @@ describe('DAY_MAP', () => {
 		expect(seattleY).toBeLessThan(0.2);
 		expect(miamiX).toBeGreaterThan(0.75);
 		expect(miamiY).toBeGreaterThan(0.85);
+	});
+
+	it('draws the lines between states as open lines inside the map', () => {
+		const numbers = DAY_MAP.statesPath.match(/-?[\d.]+/g)?.map(Number) ?? [];
+
+		expect(DAY_MAP.statesPath).toMatch(/^M/);
+		expect(DAY_MAP.statesPath).not.toContain('Z');
+		expect(Math.min(...numbers)).toBeGreaterThanOrEqual(0);
+		expect(Math.max(...numbers)).toBeLessThanOrEqual(DAY_MAP.width);
+	});
+});
+
+describe('AIRPORT_MARKS', () => {
+	it('places each large hub inside the map, Atlanta south and east of Denver', () => {
+		const atlanta = AIRPORT_MARKS.find((airport) => airport.code === 'ATL');
+		const denver = AIRPORT_MARKS.find((airport) => airport.code === 'DEN');
+
+		for (const airport of AIRPORT_MARKS) {
+			expect([airport.x, airport.y].every((at) => at > 0 && at < 1)).toBe(true);
+		}
+		expect(atlanta?.x).toBeGreaterThan(denver?.x ?? 1);
+		expect(atlanta?.y).toBeGreaterThan(denver?.y ?? 1);
 	});
 });
 
@@ -58,5 +88,53 @@ describe('placeMapLabels', () => {
 		const placed = placeMapLabels([mark(0.5, 0.5), mark(0.5, 0.6), mark(0.51, 0.5)], 1000, 600);
 
 		expect(placed.map((label) => label?.anchor)).toEqual(['start', 'start', 'end']);
+	});
+});
+
+function airport(code: string, x: number, y: number): AirportMark {
+	return { code, name: code, x, y };
+}
+
+const NO_EVENTS = { marks: [], labels: [] };
+
+describe('placeAirportCodes', () => {
+	it('puts a code right of its square, else left of it near the right edge', () => {
+		const placed = placeAirportCodes(
+			[airport('ATL', 0.5, 0.5), airport('BOS', 0.99, 0.2)],
+			NO_EVENTS,
+			{
+				width: 1000,
+				height: 600
+			}
+		);
+
+		expect(placed).toEqual([
+			{ x: 505, y: 300, anchor: 'start' },
+			{ x: 985, y: 120, anchor: 'end' }
+		]);
+	});
+
+	it('moves a code above its square when neighbours take both sides', () => {
+		const placed = placeAirportCodes(
+			[airport('EWR', 0.5, 0.5), airport('JFK', 0.52, 0.5), airport('LGA', 0.51, 0.5)],
+			NO_EVENTS,
+			{ width: 1000, height: 600 }
+		);
+
+		expect(placed[2]).toEqual({ x: 510, y: 290, anchor: 'middle' });
+	});
+
+	it('leaves out a code with no room, keeping clear of event labels', () => {
+		const marks = [mark(0.5, 0.5, '01:58 · encounter')];
+		const labels = placeMapLabels(marks, 1000, 600);
+		const crowded = [
+			airport('CLT', 0.52, 0.5),
+			airport('X1', 0.52, 0.47),
+			airport('X2', 0.52, 0.53)
+		];
+
+		const placed = placeAirportCodes(crowded, { marks, labels }, { width: 1000, height: 600 });
+
+		expect(placed[0]).toBeUndefined();
 	});
 });

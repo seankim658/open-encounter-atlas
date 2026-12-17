@@ -1,6 +1,12 @@
 <script lang="ts">
 	import type { EventRow } from '#lib/data/published-columns.js';
-	import { DAY_MAP, mapMarks, placeMapLabels } from '#lib/day/day-map.js';
+	import {
+		AIRPORT_MARKS,
+		DAY_MAP,
+		mapMarks,
+		placeAirportCodes,
+		placeMapLabels
+	} from '#lib/day/day-map.js';
 	import { MAX_MARKS } from '#lib/day/hour-band.js';
 	import { wholeNumber } from '#lib/format.js';
 
@@ -16,11 +22,19 @@
 	// A busy day's marks are smaller and see-through, so where they gather reads darker.
 	const busy = $derived(marks.length > MAX_MARKS);
 	const labels = $derived(busy ? [] : placeMapLabels(marks, width, height));
+	// On a busy day the codes lie over the marks, which are too many to keep clear of.
+	const codes = $derived(
+		placeAirportCodes(AIRPORT_MARKS, busy ? { marks: [], labels: [] } : { marks, labels }, {
+			width,
+			height
+		})
+	);
 	const summary = $derived.by(() => {
-		if (events === null) return 'Map of the contiguous US, hatched: no data for this date.';
-		if (events.length === 0) return 'Map of the contiguous US, with no advisory events.';
+		const map = 'Map of the contiguous US with state lines and large hub airports';
+		if (events === null) return `${map}, hatched: no data for this date.`;
+		if (events.length === 0) return `${map}, with no advisory events.`;
 		const count = events.length === 1 ? '1 event' : `${wholeNumber(events.length)} events`;
-		return `Map of the contiguous US, marking where each of the date's ${count} began.`;
+		return `${map}, marking where each of the date's ${count} began.`;
 	});
 </script>
 
@@ -59,7 +73,22 @@
 					fill={events === null ? `url(#${id}-hatch)` : undefined}
 					stroke-width="1"
 				/>
+				<path
+					d={DAY_MAP.statesPath}
+					fill="none"
+					class="stroke-input"
+					stroke-width="0.75"
+					stroke-linejoin="round"
+					vector-effect="non-scaling-stroke"
+				/>
 			</svg>
+			{#each AIRPORT_MARKS as airport (airport.code)}
+				<span
+					class="absolute size-[5px] -translate-1/2 bg-muted-foreground"
+					style:left="{airport.x * 100}%"
+					style:top="{airport.y * 100}%"
+				></span>
+			{/each}
 			{#each marks as mark, index (mark.key)}
 				{@const label = labels[index]}
 				<span
@@ -96,6 +125,23 @@
 					</span>
 				{/if}
 			{/each}
+			{#each AIRPORT_MARKS as airport, index (airport.code)}
+				{@const code = codes[index]}
+				{#if code !== undefined}
+					<span
+						class={[
+							'absolute -translate-y-1/2 font-mono text-[11px] font-medium whitespace-nowrap text-muted-foreground [text-shadow:0_0_3px_var(--ground),0_0_3px_var(--ground),0_0_3px_var(--ground)]',
+							code.anchor === 'end' && '-translate-x-full',
+							code.anchor === 'middle' && '-translate-x-1/2'
+						]}
+						style:left="{code.x}px"
+						style:top="{code.y}px"
+						title={airport.name}
+					>
+						{airport.code}
+					</span>
+				{/if}
+			{/each}
 			{#if events === null || events.length === 0}
 				<p
 					class="absolute top-1/2 left-1/2 -translate-1/2 rounded-md border border-border bg-card px-3.5 py-2 text-sm font-medium whitespace-nowrap sm:text-[15px]"
@@ -122,6 +168,11 @@
 					>
 						<span class="size-2 rounded-full bg-advisory"></span>
 					</span>Encounter, both advised
+				</li>
+				<li class="inline-flex items-center gap-1.5">
+					<span class="grid size-2.5 place-items-center" aria-hidden="true">
+						<span class="size-[5px] bg-muted-foreground"></span>
+					</span>Large hub airport
 				</li>
 			</ul>
 			<p class="text-xs text-muted-foreground">
