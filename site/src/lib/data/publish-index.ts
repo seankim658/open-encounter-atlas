@@ -11,6 +11,8 @@ import * as v from 'valibot';
 import { PublishedDataError } from './errors';
 
 export const INDEX_PATH = 'index.json';
+/** Where the data dictionary sits beside the index, which also names it. */
+export const DATA_DICTIONARY_PATH = 'data-dictionary.md';
 export const INDEX_SCHEMA_VERSION = 1;
 
 const SHA256 = /^[0-9a-f]{64}$/;
