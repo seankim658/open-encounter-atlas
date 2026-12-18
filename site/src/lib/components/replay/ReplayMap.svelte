@@ -104,6 +104,7 @@
 	let basemapCredit: string | null = $state(null);
 	// On a phone the credits fold away once the map is dragged or the replay plays.
 	let creditsOpen = $state(true);
+	let stretchOpen = $state(true);
 	// The aircraft the map keeps at its centre, or null once the visitor has panned away.
 	let followed: FollowTarget | null = $state('advisory');
 	// Gliding to the followed aircraft, before keeping it at the centre.
@@ -202,7 +203,12 @@
 	});
 
 	$effect(() => {
-		if (replay.playing) creditsOpen = false;
+		if (replay.playing) foldNotes();
+	});
+
+	// Each switch to 3D shows the whole stretch note again.
+	$effect(() => {
+		if (is3d) stretchOpen = true;
 	});
 
 	// What the map centres on sits in the part no panel covers, and its own controls stay above it.
@@ -278,6 +284,12 @@
 		return made;
 	}
 
+	/** Fold the notes over the map, as a phone does once the visitor plays or moves it. */
+	function foldNotes(): void {
+		creditsOpen = false;
+		stretchOpen = false;
+	}
+
 	function watch(made: MapLibreMap): void {
 		made.on('move', () => {
 			const bounds = made.getBounds();
@@ -291,7 +303,7 @@
 			if (event.originalEvent !== undefined) {
 				followed = null;
 				gliding = false;
-				creditsOpen = false;
+				foldNotes();
 			}
 		});
 	}
@@ -454,7 +466,12 @@
 					</p>
 				{/if}
 				{#if is3d}
-					<StretchNote loading={view3d.loading} cover={covered.cover} />
+					<StretchNote
+						loading={view3d.loading}
+						foldable={phone.current}
+						bind:open={stretchOpen}
+						cover={covered.cover}
+					/>
 				{/if}
 				{#if view3d.problem !== null}
 					<p
