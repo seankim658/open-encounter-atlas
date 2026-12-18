@@ -12,7 +12,9 @@
 	import { dayHeading } from '#lib/day/day-heading.js';
 	import type { DayData } from '#lib/day/load-day.js';
 
-	let { day, base, latest = false }: { day: DayData; base: URL; latest?: boolean } = $props();
+	let { day, base }: { day: DayData; base: URL } = $props();
+
+	const latest = $derived(day.date === day.latest);
 
 	// The list's options are copied into the page address, so going back from a replay restores
 	// them. The page keeps its own copy too, so typing never waits on a navigation.
