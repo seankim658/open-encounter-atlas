@@ -65,8 +65,8 @@ ORDER BY address, time_utc;`;
 
 <InfoPage
 	eyebrow="Downloads"
-	title="Every file behind the site, free to use"
-	lede="No account and no key. The files are served from {base.host} and can be read straight from a browser or a script, the same files this site reads."
+	title="The data files and how to read them"
+	lede="Each date has its own Parquet files. Read them in place with DuckDB or another Parquet reader, or download them first. This site reads the same files."
 	sections={Object.values(sections)}
 >
 	<InfoSection section={sections.files}>
