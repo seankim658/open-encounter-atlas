@@ -32,7 +32,7 @@
 	{:else}
 		<p class="m-0 text-[13px] font-semibold text-foreground">Heights stretched {HEIGHT_STRETCH}×</p>
 		<p class="m-0">
-			Ground distances are true. {touch.current
+			The ground is drawn at sea level. Ground distances are true. {touch.current
 				? 'Two fingers tilt and turn.'
 				: 'Right-drag or Ctrl-drag to tilt and turn.'}
 		</p>
