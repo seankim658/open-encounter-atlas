@@ -32,14 +32,15 @@
 
 <div class="flex flex-col gap-4 sm:gap-5">
 	<!-- The label keeps its space on every date, so the heading wraps the same way on each and
-		nothing below it moves. -->
+		nothing below it moves. A phone leaves it out, since the heading needs the width and the
+		date strip already marks the date shown. -->
 	<div class="flex items-baseline justify-between gap-4">
 		<h1 class="min-w-0 font-serif text-[28px] leading-tight font-semibold sm:text-[38px]">
 			{dayHeading(day)}
 		</h1>
 		<p
 			class={[
-				'shrink-0 text-[13px] font-semibold tracking-[0.08em] whitespace-nowrap text-primary uppercase',
+				'hidden shrink-0 text-[13px] font-semibold tracking-[0.08em] whitespace-nowrap text-primary uppercase sm:block',
 				!latest && 'invisible'
 			]}
 		>
