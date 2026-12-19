@@ -42,8 +42,8 @@
 	};
 	const THREAT_LABELS: Record<ThreatFilter, string> = {
 		all: 'All',
-		reported: 'Threat named',
-		none: 'None named'
+		reported: 'Named',
+		none: 'None'
 	};
 	// The advisory that ends almost every event is shown quieter than the ones that asked for action.
 	const ENDING_ADVISORY = 'Clear of Conflict';

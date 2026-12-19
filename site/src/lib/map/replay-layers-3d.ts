@@ -5,8 +5,8 @@
  * This module and deck.gl load only when a visitor first switches to 3D.
  */
 
-import { WebMercatorViewport, type Layer } from '@deck.gl/core';
-import { LineLayer, PathLayer, ScatterplotLayer } from '@deck.gl/layers';
+import { LayerExtension, WebMercatorViewport, type Layer } from '@deck.gl/core';
+import { PathLayer, ScatterplotLayer } from '@deck.gl/layers';
 import { MapLibreOverlay } from '@deck.gl/maplibre';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { Role } from '#lib/replay/event-view.js';
@@ -39,12 +39,34 @@ const DOT_OUTLINE_PX = 1.5;
 // Each aircraft's shadow and uprights take its colour, so they read as its own.
 const UPRIGHT = { widthPx: 1, opacity: { flown: 0.5, ahead: 0.25 } satisfies Record<Part, number> };
 const SHADOW = { widthPx: 2, opacity: 0.35 };
-// Discs that face the camera, so they stay round however the map is tilted.
+// Discs and the closest-approach line face the camera, so they stay round and even however the
+// map is tilted.
 const CLOSEST = { widthPx: 2, endRadiusPx: 6, endStrokePx: 2 };
 const EDGE = { radiusPx: 6, strokePx: 2.5 };
 // Lines, their casings and the discs draw in order without a depth test, since a casing and its
 // line lie at the same depth and would otherwise break each other up.
 const IN_DRAWING_ORDER = { depthCompare: 'always', depthWriteEnabled: false } as const;
+
+/**
+ * Keep camera-facing discs at their pixel size wherever they are.
+ *
+ * deck.gl sizes a camera-facing disc for the distance the camera is aimed
+ * at, so a disc nearer the camera is drawn larger. Stretched heights put
+ * tracks far nearer the camera than the ground it is aimed at. Paths
+ * already correct for this, and this does the same for discs.
+ */
+class FixedPixelSize extends LayerExtension {
+	static override extensionName = 'FixedPixelSize';
+
+	override getShaders(): { inject: Record<string, string> } {
+		// The disc's centre is already in gl_Position when its size is filtered.
+		return {
+			inject: { 'vs:DECKGL_FILTER_SIZE': 'size.xy *= gl_Position.w / project.focalDistance;' }
+		};
+	}
+}
+
+const FIXED_PIXEL_SIZE = [new FixedPixelSize()];
 
 /** Return an overlay that draws deck.gl layers into the map's canvas, interleaved with its own. */
 export function createOverlay(): MapLibreOverlay {
@@ -99,14 +121,14 @@ function trackLayers(frame: SceneFrame, palette: MapPalette): Layer[] {
 			widthUnits: 'pixels',
 			jointRounded: true
 		}),
-		new LineLayer<Upright>({
+		new PathLayer<Upright>({
 			id: 'uprights-3d',
 			data: frame.uprights,
-			getSourcePosition: (each) => copy(each.top),
-			getTargetPosition: (each) => copy(each.foot),
+			getPath: (each) => [copy(each.top), copy(each.foot)],
 			getColor: (each) => colour(each.role, UPRIGHT.opacity[each.part]),
 			getWidth: UPRIGHT.widthPx,
-			widthUnits: 'pixels'
+			widthUnits: 'pixels',
+			billboard: true
 		}),
 		new PathLayer<ScenePath>({
 			id: 'track-casings-3d',
@@ -144,7 +166,8 @@ function trackLayers(frame: SceneFrame, palette: MapPalette): Layer[] {
 			stroked: true,
 			getLineWidth: DOT_OUTLINE_PX,
 			lineWidthUnits: 'pixels',
-			billboard: true
+			billboard: true,
+			extensions: FIXED_PIXEL_SIZE
 		})
 	];
 }
@@ -155,25 +178,25 @@ function markLayers(frame: SceneFrame, palette: MapPalette): Layer[] {
 	const card = rgba(palette.card, 1);
 	const ends = frame.closest === null ? [] : [...frame.closest];
 	return [
-		new LineLayer<readonly [Point3d, Point3d]>({
+		new PathLayer<readonly [Point3d, Point3d]>({
 			id: 'closest-approach-casing-3d',
 			parameters: IN_DRAWING_ORDER,
 			data: frame.closest === null ? [] : [frame.closest],
-			getSourcePosition: (line) => copy(line[0]),
-			getTargetPosition: (line) => copy(line[1]),
+			getPath: (line) => [copy(line[0]), copy(line[1])],
 			getColor: card,
 			getWidth: CLOSEST.widthPx + 2 * CASING_PX,
-			widthUnits: 'pixels'
+			widthUnits: 'pixels',
+			billboard: true
 		}),
-		new LineLayer<readonly [Point3d, Point3d]>({
+		new PathLayer<readonly [Point3d, Point3d]>({
 			id: 'closest-approach-3d',
 			parameters: IN_DRAWING_ORDER,
 			data: frame.closest === null ? [] : [frame.closest],
-			getSourcePosition: (line) => copy(line[0]),
-			getTargetPosition: (line) => copy(line[1]),
+			getPath: (line) => [copy(line[0]), copy(line[1])],
 			getColor: ink,
 			getWidth: CLOSEST.widthPx,
-			widthUnits: 'pixels'
+			widthUnits: 'pixels',
+			billboard: true
 		}),
 		new ScatterplotLayer<Point3d>({
 			id: 'closest-approach-ends-3d',
@@ -187,7 +210,8 @@ function markLayers(frame: SceneFrame, palette: MapPalette): Layer[] {
 			stroked: true,
 			getLineWidth: CLOSEST.endStrokePx,
 			lineWidthUnits: 'pixels',
-			billboard: true
+			billboard: true,
+			extensions: FIXED_PIXEL_SIZE
 		}),
 		new ScatterplotLayer<EdgeRing>({
 			id: 'track-edges-3d',
@@ -201,7 +225,8 @@ function markLayers(frame: SceneFrame, palette: MapPalette): Layer[] {
 			stroked: true,
 			getLineWidth: EDGE.strokePx,
 			lineWidthUnits: 'pixels',
-			billboard: true
+			billboard: true,
+			extensions: FIXED_PIXEL_SIZE
 		})
 	];
 }

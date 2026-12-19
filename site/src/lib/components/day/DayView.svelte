@@ -12,7 +12,9 @@
 	import { dayHeading } from '#lib/day/day-heading.js';
 	import type { DayData } from '#lib/day/load-day.js';
 
-	let { day, base, latest = false }: { day: DayData; base: URL; latest?: boolean } = $props();
+	let { day, base }: { day: DayData; base: URL } = $props();
+
+	const latest = $derived(day.date === day.latest);
 
 	// The list's options are copied into the page address, so going back from a replay restores
 	// them. The page keeps its own copy too, so typing never waits on a navigation.
@@ -29,15 +31,21 @@
 </script>
 
 <div class="flex flex-col gap-4 sm:gap-5">
-	<div>
-		{#if latest}
-			<p class="mb-1.5 text-[13px] font-semibold tracking-[0.08em] text-primary uppercase">
-				Latest date
-			</p>
-		{/if}
-		<h1 class="font-serif text-[28px] leading-tight font-semibold sm:text-[38px]">
+	<!-- The label keeps its space on every date, so the heading wraps the same way on each and
+		nothing below it moves. A phone leaves it out, since the heading needs the width and the
+		date strip already marks the date shown. -->
+	<div class="flex items-baseline justify-between gap-4">
+		<h1 class="min-w-0 font-serif text-[28px] leading-tight font-semibold sm:text-[38px]">
 			{dayHeading(day)}
 		</h1>
+		<p
+			class={[
+				'hidden shrink-0 text-[13px] font-semibold tracking-[0.08em] whitespace-nowrap text-primary uppercase sm:block',
+				!latest && 'invisible'
+			]}
+		>
+			Latest date
+		</p>
 	</div>
 	<DateStrip
 		strip={day.strip}

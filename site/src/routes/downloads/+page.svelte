@@ -65,13 +65,13 @@ ORDER BY address, time_utc;`;
 
 <InfoPage
 	eyebrow="Downloads"
-	title="Every file behind the site, free to use"
-	lede="No account and no key. The files are served from {base.host} and can be read straight from a browser or a script, the same files this site reads."
+	title="The data files and how to read them"
+	lede="Each date has its own Parquet files. Read them in place with DuckDB or another Parquet reader, or download them first. This site reads the same files."
 	sections={Object.values(sections)}
 >
 	<InfoSection section={sections.files}>
 		<p>
-			Each date has four Parquet files, joined by <code class="font-mono">event_key</code> and by
+			Each date has four Parquet files. They join on <code class="font-mono">event_key</code> and on
 			aircraft <code class="font-mono">address</code>. Dates are UTC dates such as
 			<code class="font-mono">2026-11-29</code>.
 		</p>
@@ -108,13 +108,13 @@ ORDER BY address, time_utc;`;
 
 	<InfoSection section={sections.duckdb}>
 		<p>
-			The files can be read straight over HTTPS, so there is nothing to download first.
-			<a href="https://duckdb.org" rel="external">DuckDB</a> does it in one line:
+			<a href="https://duckdb.org" rel="external">DuckDB</a> reads a file over HTTPS from its address.
+			This lists one date’s events:
 		</p>
 		<CodeBlock code={oneDate} />
 		<p>
-			Clip files are sorted by event, in small blocks, so asking for one event fetches only the part
-			of the file that holds it:
+			Clip files are sorted by event. A query for one event fetches only the part of the file that
+			holds it:
 		</p>
 		<CodeBlock code={oneEvent} />
 		<p>To read several dates at once, list their files:</p>
@@ -123,12 +123,13 @@ ORDER BY address, time_utc;`;
 
 	<InfoSection section={sections.index}>
 		<p>
-			<code class="font-mono">{INDEX_PATH}</code> lists every date and what happened to it. A date
-			marked <code class="font-mono">missing</code> or <code class="font-mono">failed</code> has no files:
-			adsb.lol had no usable archive for it, so it is a gap in the record, not a day with no advisories.
+			<code class="font-mono">{INDEX_PATH}</code> lists every date with its status and files. A date
+			marked <code class="font-mono">missing</code> or <code class="font-mono">failed</code> has no files.
+			adsb.lol had no usable archive for it. It is a gap in the record, not a day with no advisories.
 		</p>
+		<p>This lists the dates that have files:</p>
 		<CodeBlock code={okDates} />
-		<p>Each file is listed with its size and SHA-256, so you can check a copy you keep.</p>
+		<p>The index gives each file’s size and SHA-256 for checking a copy you keep.</p>
 	</InfoSection>
 
 	<InfoSection section={sections.changes}>
@@ -137,8 +138,8 @@ ORDER BY address, time_utc;`;
 				Added each night, usually early the next morning UTC.
 			</Definition>
 			<Definition term="Rebuilt dates">
-				A date is rebuilt when adsb.lol replaces its archive or a method changes. Event keys are
-				built from the source, so they stay the same, and the index shows the new SHA-256.
+				A date is rebuilt when adsb.lol replaces its archive or a method changes. Its event keys
+				come from the source data and stay the same. The index shows each file’s new SHA-256.
 			</Definition>
 			<Definition term="Caching">
 				The index and daily files are cached for 5 minutes. Settings files never change.
@@ -161,8 +162,12 @@ ORDER BY address, time_utc;`;
 			adsb.lol or the FAA. Shows signals, not incidents.
 		</InfoNote>
 		<p>
-			The licence asks more of you if you share a database built from these files, so read it before
-			you do. Questions are welcome as an <a href={ISSUES_URL} rel="external">issue on GitHub</a>.
+			The licence has more terms for sharing a database built from these files. Read it before you
+			share one.
+		</p>
+		<p>
+			Spotted something wrong, or have a question about the files?
+			<a href={ISSUES_URL} rel="external">Open an issue on GitHub</a>.
 		</p>
 	</InfoSection>
 </InfoPage>

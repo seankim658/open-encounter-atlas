@@ -16,6 +16,6 @@
 			No date has published files yet, so there are no advisory events to list.
 		</p>
 	{:else}
-		<DayView day={data.latest} base={data.base} latest />
+		<DayView day={data.latest} base={data.base} />
 	{/if}
 </main>

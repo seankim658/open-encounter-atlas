@@ -24,14 +24,16 @@
 	>
 		The day in numbers
 	</h2>
-	<dl class="grid grid-cols-3 gap-4">
-		<div class="flex min-w-0 flex-col-reverse gap-1">
+	<!-- A figure never breaks across lines. When the three don't fit side by side, as with large
+		text on a phone, the last moves to a row of its own. -->
+	<dl class="flex flex-wrap gap-x-6 gap-y-4 whitespace-nowrap">
+		<div class="flex grow flex-col-reverse gap-1">
 			<dt class="text-[13px] text-ink-soft">{plural(numbers.events, 'event', 'events')}</dt>
 			<dd class="font-mono text-[28px] leading-none font-medium">
 				{wholeNumber(numbers.events)}
 			</dd>
 		</div>
-		<div class="flex min-w-0 flex-col-reverse gap-1">
+		<div class="flex grow flex-col-reverse gap-1">
 			<dt class="text-[13px] text-ink-soft">
 				{plural(numbers.encounters, 'encounter', 'encounters')}
 			</dt>
@@ -39,7 +41,7 @@
 				{wholeNumber(numbers.encounters)}
 			</dd>
 		</div>
-		<div class="flex min-w-0 flex-col-reverse gap-1">
+		<div class="flex grow flex-col-reverse gap-1">
 			<dt class="text-[13px] text-ink-soft">named a threat</dt>
 			<dd class="flex items-baseline gap-1.5 font-mono text-[28px] leading-none font-medium">
 				<span>{wholeNumber(numbers.threatNamed)}</span>
