@@ -216,9 +216,11 @@
 		map?.setPadding({ top: 0, right: inset.right ?? 0, bottom: inset.bottom ?? 0, left: 0 });
 	});
 
-	// Zooming while following keeps the aircraft at the centre rather than under the pointer.
+	// Zooming while following keeps the aircraft at the centre rather than under the pointer. In 3D,
+	// two fingers turn and zoom about the centre too. A point under them can be far off on a tilted
+	// map, so turning about it swings the whole view away.
 	$effect(() => {
-		const around = followed !== null ? ({ around: 'center' } as const) : undefined;
+		const around = followed !== null || is3d ? ({ around: 'center' } as const) : undefined;
 		map?.scrollZoom.enable(around);
 		map?.touchZoomRotate.enable(around);
 	});
