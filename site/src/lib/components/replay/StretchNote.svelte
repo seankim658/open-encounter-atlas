@@ -26,6 +26,8 @@
 	const duration = $derived(reducedMotion.current ? 0 : 200);
 	const stretch = `${String(HEIGHT_STRETCH)}×`;
 	const title = `Heights stretched ${stretch}`;
+	// The words' own width, so they slide to exactly that and the figure after them never jumps.
+	let wordsWidth = $state(0);
 </script>
 
 {#snippet details()}
@@ -43,7 +45,9 @@
 	transition:slide={{ duration }}
 	class={[
 		'pointer-events-auto max-w-[300px] border border-border bg-card/95 text-xs leading-[1.45] text-foreground/80 shadow-sm',
-		foldable && !loading && !open ? 'rounded-xl' : 'rounded-md px-2.5 py-1.5'
+		foldable && !loading
+			? 'flex flex-col items-start rounded-xl py-0.5 pr-2 pl-0.5'
+			: 'rounded-md px-2.5 py-1.5'
 	]}
 >
 	{#if loading}
@@ -51,10 +55,7 @@
 	{:else if foldable}
 		<button
 			type="button"
-			class={[
-				'flex min-h-6 items-center gap-1 rounded-full text-[13px] font-semibold whitespace-nowrap text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-				open ? '-ml-1' : 'pr-2'
-			]}
+			class="flex min-h-6 items-center text-[13px] font-semibold whitespace-nowrap text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
 			aria-label={title}
 			aria-expanded={open}
 			aria-controls={id}
@@ -63,11 +64,31 @@
 			}}
 		>
 			<span class="grid size-6 shrink-0 place-items-center"><Info class="size-4" /></span>
-			{open ? title : stretch}
+			<!-- As the credits do, the words slide out beside the figure. -->
+			<span
+				class="overflow-hidden motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out"
+				style:width={open ? (wordsWidth > 0 ? `${String(wordsWidth)}px` : 'auto') : '0px'}
+			>
+				<span class="inline-block" bind:offsetWidth={wordsWidth}>Heights stretched&nbsp;</span>
+			</span>
+			{stretch}
 		</button>
-		{#if open}
-			<div {id} transition:slide={{ duration }}>{@render details()}</div>
-		{/if}
+		<div
+			class={[
+				'grid motion-safe:transition-[grid-template-rows,width] motion-safe:duration-200 motion-safe:ease-out',
+				open ? 'w-60 grid-rows-[1fr]' : 'w-0 grid-rows-[0fr]'
+			]}
+		>
+			<div
+				{id}
+				class={[
+					'min-h-0 min-w-0 overflow-hidden motion-safe:transition-[visibility] motion-safe:duration-200',
+					!open && 'invisible'
+				]}
+			>
+				<div class="w-60 pb-1 pl-6">{@render details()}</div>
+			</div>
+		</div>
 	{:else}
 		<p class="m-0 text-[13px] font-semibold text-foreground" role="status">{title}</p>
 		{@render details()}

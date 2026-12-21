@@ -11,6 +11,7 @@
 	import { basemapBaseUrl, fetchBasemap, type Basemap } from '#lib/map/basemap.js';
 	import { glyphsUrl, loadMapLibre, type MapLibre } from '#lib/map/maplibre.js';
 	import { mapCredits } from '#lib/map/credits.js';
+	import { FollowBreak } from '#lib/map/follow-break.js';
 	import { basemapStyle, type MapPalette } from '#lib/map/map-style.js';
 	import { readPalette } from '#lib/map/palette.js';
 	import {
@@ -105,6 +106,7 @@
 	// On a phone the credits fold away once the map is dragged or the replay plays.
 	let creditsOpen = $state(true);
 	let stretchOpen = $state(true);
+	const followBreak = new FollowBreak();
 	// The aircraft the map keeps at its centre, or null once the visitor has panned away.
 	let followed: FollowTarget | null = $state('advisory');
 	// Gliding to the followed aircraft, before keeping it at the centre.
@@ -300,13 +302,19 @@
 				[bounds.getEast(), bounds.getNorth()]
 			];
 		});
+		// A drag by the visitor, not one the map makes itself, stops following once it is a pan.
 		made.on('dragstart', (event) => {
-			// A drag by the visitor, not one the map makes itself, stops following.
-			if (event.originalEvent !== undefined) {
+			if (event.originalEvent === undefined) return;
+			gliding = false;
+			foldNotes();
+			if (followBreak.begins(event.originalEvent)) followed = null;
+		});
+		made.on('drag', (event) => {
+			if (event.originalEvent !== undefined && followBreak.moves(event.originalEvent))
 				followed = null;
-				gliding = false;
-				foldNotes();
-			}
+		});
+		made.on('dragend', () => {
+			followBreak.ends();
 		});
 	}
 

@@ -76,6 +76,12 @@
 		return `Replay ${summary.event.callsign ?? summary.event.address} at ${summary.time}`;
 	}
 
+	/** Split an advisory into its parts, each but the last keeping its semicolon. */
+	function phrases(advisory: string): string[] {
+		const parts = advisory.split('; ');
+		return parts.map((part, index) => (index < parts.length - 1 ? `${part};` : part));
+	}
+
 	const fieldLabel = 'flex flex-col gap-1 text-xs text-muted-foreground';
 	const control =
 		'h-11 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none';
@@ -100,8 +106,11 @@
 				<span class="text-muted-foreground" aria-hidden="true">→</span>
 				<span class="sr-only">then</span>
 			{/if}
-			<span class={['whitespace-nowrap', advisory === ENDING_ADVISORY && 'text-muted-foreground']}>
-				{advisory}
+			<!-- A long advisory breaks only between its parts, so no phrase is split across lines. -->
+			<span class={[advisory === ENDING_ADVISORY && 'text-muted-foreground']}>
+				{#each phrases(advisory) as phrase, phraseIndex (phraseIndex)}
+					{phraseIndex > 0 ? ' ' : ''}<span class="whitespace-nowrap">{phrase}</span>
+				{/each}
 			</span>
 		{/each}
 	</span>
@@ -293,7 +302,7 @@
 		<!-- Focusable, so the table can be scrolled from the keyboard when it is wider than the screen. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<div
-			class="hidden overflow-x-auto focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:block"
+			class="relative hidden overflow-x-auto focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:block"
 			role="region"
 			aria-labelledby="events-heading"
 			tabindex="0"
