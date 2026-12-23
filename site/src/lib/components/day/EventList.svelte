@@ -4,11 +4,13 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Search from '@lucide/svelte/icons/search';
 	import Users from '@lucide/svelte/icons/users';
+	import MilitaryTag from '#lib/components/day/MilitaryTag.svelte';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import {
 		advisoryChoices,
 		DEFAULT_OPTIONS,
 		EVENT_ORDERS,
+		eventsOf,
 		listItems,
 		MILITARY_FILTERS,
 		militaryCount,
@@ -99,19 +101,34 @@
 		'h-11 flex-auto px-2.5 text-sm whitespace-nowrap data-[state=on]:bg-selected data-[state=on]:text-selected-foreground md:flex-none md:px-3';
 	const COVERAGE_NOTE =
 		'Every advisory event whose first position is in the contiguous US. Closest approach is computed only against a threat the aircraft named.';
+	const TAG_NOTE = 'MIL marks an aircraft that adsb.lol’s database flags as military.';
 	const HIDDEN_NOTE =
 		'Events from aircraft that adsb.lol’s database flags as military are hidden, except in an encounter with an aircraft it does not flag.';
+	const tagged = $derived(
+		items.some((item) =>
+			eventsOf(item).some((event) =>
+				[event.address, ...event.threat_addresses].some((address) => military.has(address))
+			)
+		)
+	);
 	const note = $derived(
-		options.military === 'hide' ? `${COVERAGE_NOTE} ${HIDDEN_NOTE}` : COVERAGE_NOTE
+		[COVERAGE_NOTE, tagged && TAG_NOTE, options.military === 'hide' && HIDDEN_NOTE]
+			.filter((part) => part !== false)
+			.join(' ')
 	);
 </script>
 
 {#snippet callsign(summary: EventSummary)}
-	{#if summary.event.callsign === null}
-		<span class="font-normal text-muted-foreground">No callsign</span>
-	{:else}
-		<span class="font-semibold">{summary.event.callsign}</span>
-	{/if}
+	<span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+		{#if summary.event.callsign === null}
+			<span class="font-normal text-muted-foreground">No callsign</span>
+		{:else}
+			<span class="font-semibold">{summary.event.callsign}</span>
+		{/if}
+		{#if military.has(summary.event.address)}
+			<MilitaryTag />
+		{/if}
+	</span>
 {/snippet}
 
 {#snippet advisories(summary: EventSummary)}
@@ -137,7 +154,12 @@
 	{:else}
 		{#each summary.threats as threat (threat.address)}
 			<span class="flex flex-col">
-				<span class="font-mono text-[13px]">{threat.address}</span>
+				<span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+					<span class="font-mono text-[13px]">{threat.address}</span>
+					{#if military.has(threat.address)}
+						<MilitaryTag />
+					{/if}
+				</span>
 				{#if threat.alsoAdvised}
 					<span class="text-xs text-muted-foreground">
 						{threat.callsign === null ? 'also advised' : `${threat.callsign}, also advised`}
