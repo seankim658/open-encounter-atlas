@@ -9,6 +9,7 @@
 	import HourBand from '#lib/components/day/HourBand.svelte';
 	import NoDataNotice from '#lib/components/day/NoDataNotice.svelte';
 	import { parseListOptions, writeListOptions, type ListOptions } from '#lib/day/event-list.js';
+	import { militaryAddresses } from '#lib/replay/aircraft-record.js';
 	import { dayHeading } from '#lib/day/day-heading.js';
 	import type { DayData } from '#lib/day/load-day.js';
 
@@ -80,7 +81,12 @@
 	</div>
 	{#if day.status === 'ok' && day.events.length > 0}
 		<div class="min-w-0 [grid-area:events]">
-			<EventList events={day.events} {options} onchange={setOptions} />
+			<EventList
+				events={day.events}
+				military={militaryAddresses(day.aircraft)}
+				{options}
+				onchange={setOptions}
+			/>
 		</div>
 	{/if}
 </div>

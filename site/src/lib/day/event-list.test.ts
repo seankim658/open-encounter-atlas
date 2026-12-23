@@ -6,6 +6,7 @@ import {
 	DEFAULT_OPTIONS,
 	eventsOf,
 	listItems,
+	militaryCount,
 	advisoryChoices,
 	parseListOptions,
 	threatCounts,
@@ -33,8 +34,12 @@ function keysOf(items: ListItem[]): string[][] {
 	return items.map((item) => eventsOf(item).map((event) => event.event_key));
 }
 
-function list(rows: readonly EventRow[], options: Partial<ListOptions> = {}): string[][] {
-	return keysOf(listItems(rows, { ...DEFAULT_OPTIONS, ...options }));
+function list(
+	rows: readonly EventRow[],
+	options: Partial<ListOptions> = {},
+	military: ReadonlySet<string> = new Set()
+): string[][] {
+	return keysOf(listItems(rows, { ...DEFAULT_OPTIONS, ...options }, military));
 }
 
 describe('listItems', () => {
@@ -79,6 +84,27 @@ describe('listItems', () => {
 		expect(list(events, { advisory: 'Clear of Conflict' })).toHaveLength(2);
 	});
 
+	it('shows events from military aircraft unless told to hide them', () => {
+		const military = new Set([UNPAIRED.address]);
+
+		expect(list(events, {}, military)).toHaveLength(2);
+		expect(list(events, { military: 'hide' }, military)).toEqual([[JIA.event_key, PDT.event_key]]);
+	});
+
+	it('hides an encounter only when both of its aircraft are military', () => {
+		const one = new Set([JIA.address]);
+		const both = new Set([JIA.address, PDT.address]);
+
+		expect(list([JIA, PDT], { military: 'hide' }, one)).toEqual([[JIA.event_key, PDT.event_key]]);
+		expect(list([JIA, PDT], { military: 'hide' }, both)).toEqual([]);
+	});
+
+	it('keeps an event that names a military aircraft as its threat', () => {
+		expect(list([JIA], { military: 'hide' }, new Set(JIA.threat_addresses))).toEqual([
+			[JIA.event_key]
+		]);
+	});
+
 	it('finds a callsign without regard to case or spaces around it', () => {
 		expect(list(events, { query: '  jia5599 ' })).toEqual([[JIA.event_key, PDT.event_key]]);
 	});
@@ -103,6 +129,13 @@ describe('threatCounts', () => {
 	});
 });
 
+describe('militaryCount', () => {
+	it('counts events by their own aircraft, not by their threat', () => {
+		expect(militaryCount(events, new Set([JIA.address]))).toBe(1);
+		expect(militaryCount(events, new Set())).toBe(0);
+	});
+});
+
 describe('advisoryChoices', () => {
 	it('lists each advisory text once, in alphabetical order', () => {
 		expect(advisoryChoices(events)).toEqual(
@@ -114,18 +147,21 @@ describe('advisoryChoices', () => {
 
 describe('list options in a page address', () => {
 	it('reads the options a query string names', () => {
-		const params = new URLSearchParams('q=JIA&threat=none&advisory=Level+Off&order=closest');
+		const params = new URLSearchParams(
+			'q=JIA&threat=none&advisory=Level+Off&military=hide&order=closest'
+		);
 
 		expect(parseListOptions(params)).toEqual({
 			query: 'JIA',
 			threat: 'none',
 			advisory: 'Level Off',
+			military: 'hide',
 			order: 'closest'
 		});
 	});
 
 	it('takes the default for an option it does not know', () => {
-		const params = new URLSearchParams('threat=some&order=random');
+		const params = new URLSearchParams('threat=some&military=maybe&order=random');
 
 		expect(parseListOptions(params)).toEqual(DEFAULT_OPTIONS);
 	});
@@ -137,9 +173,10 @@ describe('list options in a page address', () => {
 			query: ' a71aa5 ',
 			threat: 'all',
 			advisory: 'Climb',
+			military: 'hide',
 			order: 'latest'
 		});
 
-		expect(params.toString()).toBe('other=kept&q=a71aa5&advisory=Climb&order=latest');
+		expect(params.toString()).toBe('other=kept&q=a71aa5&advisory=Climb&military=hide&order=latest');
 	});
 });

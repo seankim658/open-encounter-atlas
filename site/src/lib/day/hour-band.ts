@@ -7,7 +7,7 @@
 import type { EventRow } from '#lib/data/published-columns.js';
 import { utcClock } from '#lib/format.js';
 import { extentsOverlap, labelExtent, type Anchor } from '#lib/replay/chart-scale.js';
-import { DEFAULT_OPTIONS, listItems } from './event-list';
+import { allItems } from './event-list';
 
 const MILLISECONDS_PER_DAY = 86_400_000;
 
@@ -39,7 +39,7 @@ export function hourCounts(events: readonly EventRow[], date: string): number[] 
 
 /** Return the marks of EVENTS, which all belong to DATE, earliest first. */
 export function bandMarks(events: readonly EventRow[], date: string): BandMark[] {
-	return listItems(events, DEFAULT_OPTIONS).map((item) => {
+	return allItems(events).map((item) => {
 		const first = item.kind === 'event' ? item.event : item.events[0];
 		const at = dayFraction(first.start_utc, date);
 		const time = utcClock(first.start_utc).slice(0, 5);

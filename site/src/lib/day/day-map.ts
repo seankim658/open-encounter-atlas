@@ -11,7 +11,7 @@ import type { EventRow } from '#lib/data/published-columns.js';
 import { utcClock } from '#lib/format.js';
 import { albers } from '#lib/map/albers.js';
 import { extentsOverlap, labelExtent } from '#lib/replay/chart-scale.js';
-import { DEFAULT_OPTIONS, listItems } from './event-list';
+import { allItems } from './event-list';
 import type { MarkKind } from './hour-band';
 import airports from './airports.json';
 import outline from './outline.json';
@@ -83,7 +83,7 @@ export const AIRPORT_MARKS: readonly AirportMark[] = airports.airports.map((airp
 
 /** Return the marks of EVENTS, earliest first. */
 export function mapMarks(events: readonly EventRow[]): MapMark[] {
-	return listItems(events, DEFAULT_OPTIONS).map((item) => {
+	return allItems(events).map((item) => {
 		const first = item.kind === 'event' ? item.event : item.events[0];
 		const [x, y] = DAY_MAP.place(first.lon, first.lat);
 		const time = utcClock(first.start_utc).slice(0, 5);

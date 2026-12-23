@@ -17,11 +17,12 @@ function data(overrides: Parameters<typeof fixtureFetcher>[0] = {}): PublishedDa
 }
 
 describe('loadDay', () => {
-	it('loads the events of a date with files', async () => {
+	it('loads the events and aircraft records of a date with files', async () => {
 		const day = await loadDay(data(), EVENT_DATE);
 
 		if (day.status !== 'ok') throw new Error(`${EVENT_DATE} must have data`);
 		expect(day.events).toHaveLength(3);
+		expect(day.aircraft.map((record) => record.address)).toEqual(['a71aa5', 'a8c6e8']);
 		expect(day.strip).toEqual([
 			{ date: FAILED_DATE, events: null },
 			{ date: QUIET_DATE, events: 0 },

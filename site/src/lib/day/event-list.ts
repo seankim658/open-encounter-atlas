@@ -4,14 +4,17 @@
  * The two events of an encounter sit together in one item, so a reader sees
  * both aircraft's advisories side by side. An item is kept whole when any of
  * its events matches, so a search for one aircraft still shows the other.
- * The list counts events only by whether they report a threat, never by
- * airline, operator or airframe.
+ * The list counts events only by whether they report a threat or come from an
+ * aircraft flagged as military, never by airline, operator or airframe.
  */
 
 import type { EventRow } from '#lib/data/published-columns.js';
 
 export const THREAT_FILTERS = ['all', 'reported', 'none'] as const;
 export type ThreatFilter = (typeof THREAT_FILTERS)[number];
+
+export const MILITARY_FILTERS = ['show', 'hide'] as const;
+export type MilitaryFilter = (typeof MILITARY_FILTERS)[number];
 
 export const EVENT_ORDERS = ['earliest', 'latest', 'closest'] as const;
 export type EventOrder = (typeof EVENT_ORDERS)[number];
@@ -22,6 +25,8 @@ export interface ListOptions {
 	threat: ThreatFilter;
 	/** An advisory text an event must have broadcast, or empty for any. */
 	advisory: string;
+	/** Whether to show events whose own aircraft is flagged as military. */
+	military: MilitaryFilter;
 	order: EventOrder;
 }
 
@@ -29,6 +34,7 @@ export const DEFAULT_OPTIONS: ListOptions = {
 	query: '',
 	threat: 'all',
 	advisory: '',
+	military: 'show',
 	order: 'earliest'
 };
 
@@ -36,14 +42,28 @@ export type ListItem =
 	| { kind: 'event'; event: EventRow }
 	| { kind: 'encounter'; encounterKey: string; events: [EventRow, EventRow] };
 
-/** Return the items of EVENTS that OPTIONS keeps, in the order it names. */
-export function listItems(events: readonly EventRow[], options: ListOptions): ListItem[] {
+/** Return every item of EVENTS, earliest first. */
+export function allItems(events: readonly EventRow[]): ListItem[] {
+	return itemsOf(events).sort(ORDERINGS.earliest);
+}
+
+/**
+ * Return the items of EVENTS that OPTIONS keeps, in the order it names. MILITARY
+ * holds the addresses flagged as military. An aircraft without a record counts
+ * as not flagged, so nothing is hidden on a guess.
+ */
+export function listItems(
+	events: readonly EventRow[],
+	options: ListOptions,
+	military: ReadonlySet<string>
+): ListItem[] {
 	const query = normalised(options.query);
 	const kept = itemsOf(events).filter((item) =>
 		eventsOf(item).some(
 			(event) =>
 				matchesThreat(event, options.threat) &&
 				matchesAdvisory(event, options.advisory) &&
+				(options.military === 'show' || !military.has(event.address)) &&
 				matchesQuery(event, query)
 		)
 	);
@@ -54,6 +74,11 @@ export function listItems(events: readonly EventRow[], options: ListOptions): Li
 export function threatCounts(events: readonly EventRow[]): Record<ThreatFilter, number> {
 	const reported = events.filter((event) => matchesThreat(event, 'reported')).length;
 	return { all: events.length, reported, none: events.length - reported };
+}
+
+/** Count EVENTS whose own aircraft is one of MILITARY, the addresses flagged as military. */
+export function militaryCount(events: readonly EventRow[], military: ReadonlySet<string>): number {
+	return events.filter((event) => military.has(event.address)).length;
 }
 
 /** Return every advisory text EVENTS broadcast, once each, in alphabetical order. */
@@ -73,6 +98,7 @@ export function parseListOptions(params: Pick<URLSearchParams, 'get'>): ListOpti
 		query: params.get('q') ?? DEFAULT_OPTIONS.query,
 		threat: oneOf(params.get('threat'), THREAT_FILTERS, DEFAULT_OPTIONS.threat),
 		advisory: params.get('advisory') ?? DEFAULT_OPTIONS.advisory,
+		military: oneOf(params.get('military'), MILITARY_FILTERS, DEFAULT_OPTIONS.military),
 		order: oneOf(params.get('order'), EVENT_ORDERS, DEFAULT_OPTIONS.order)
 	};
 }
@@ -82,6 +108,7 @@ export function writeListOptions(params: URLSearchParams, options: ListOptions):
 	setOrDelete(params, 'q', options.query.trim(), DEFAULT_OPTIONS.query);
 	setOrDelete(params, 'threat', options.threat, DEFAULT_OPTIONS.threat);
 	setOrDelete(params, 'advisory', options.advisory, DEFAULT_OPTIONS.advisory);
+	setOrDelete(params, 'military', options.military, DEFAULT_OPTIONS.military);
 	setOrDelete(params, 'order', options.order, DEFAULT_OPTIONS.order);
 }
 

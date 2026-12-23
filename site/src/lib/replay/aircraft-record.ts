@@ -37,6 +37,12 @@ export function recordsByAddress(rows: readonly AircraftRow[]): Map<string, Airc
 	return new Map(rows.map((row) => [row.address, row]));
 }
 
+/** Return the address of each aircraft in ROWS that adsb.lol's database flags as military. */
+export function militaryAddresses(rows: readonly AircraftRow[]): Set<string> {
+	const flagged = rows.filter((row) => row.database_flags?.includes('military'));
+	return new Set(flagged.map((row) => row.address));
+}
+
 /** Whether RECORD holds none of the values a replay shows. */
 export function isEmptyRecord(record: AircraftRow): boolean {
 	return (

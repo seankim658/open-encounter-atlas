@@ -1,13 +1,13 @@
 /**
  * Load what a date page shows: the date's entry, the dates around it in the
- * index and, when it has files, its advisory events. The home page shows the
- * latest date with files in the same way.
+ * index and, when it has files, its advisory events and aircraft records. The
+ * home page shows the latest date with files in the same way.
  *
  * A date without source data is reported as such, never as a date without
  * events, so a gap in the archive is never mistaken for a quiet day.
  */
 
-import type { EventRow } from '#lib/data/published-columns.js';
+import type { AircraftRow, EventRow } from '#lib/data/published-columns.js';
 import { loadWithFreshRetry, type PublishedData } from '#lib/data/published-data.js';
 import {
 	fileOfKind,
@@ -53,7 +53,8 @@ interface DayCommon {
 
 export type DayData = DayCommon &
 	(
-		{ status: 'no-data'; entry: NoDataEntry } | { status: 'ok'; entry: OkEntry; events: EventRow[] }
+		| { status: 'no-data'; entry: NoDataEntry }
+		| { status: 'ok'; entry: OkEntry; events: EventRow[]; aircraft: AircraftRow[] }
 	);
 
 /** Load DATE's page from DATA. */
@@ -89,7 +90,11 @@ async function dayOf(
 	if (entry.source_status !== 'ok') {
 		return { ...common, status: 'no-data', entry };
 	}
-	return { ...common, status: 'ok', entry, events: await data.events(entry, init) };
+	const [events, aircraft] = await Promise.all([
+		data.events(entry, init),
+		data.aircraft(entry, init)
+	]);
+	return { ...common, status: 'ok', entry, events, aircraft };
 }
 
 function entryOf(index: PublishIndex, date: string): DateEntry {

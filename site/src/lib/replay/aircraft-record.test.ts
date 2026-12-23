@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { readParquetRows } from '#lib/data/parquet-rows.js';
 import { AIRCRAFT_COLUMNS } from '#lib/data/published-columns.js';
 import { readFixture } from '#lib/testing/fixtures.js';
-import { faaRegistryUrl, flagLabel, isEmptyRecord, recordsByAddress } from './aircraft-record';
+import {
+	faaRegistryUrl,
+	flagLabel,
+	isEmptyRecord,
+	militaryAddresses,
+	recordsByAddress
+} from './aircraft-record';
 
 describe('faaRegistryUrl', () => {
 	it('links a US registration to its FAA registry entry', () => {
@@ -46,6 +52,23 @@ describe('aircraft records', () => {
 			database_flags: []
 		});
 		expect(record !== undefined && isEmptyRecord(record)).toBe(false);
+	});
+
+	it('finds military aircraft by their flag, leaving out those without one', async () => {
+		const path = 'ra/aircraft/2026-11-29.parquet';
+		const [row] = await readParquetRows((await readFixture(path)).buffer, AIRCRAFT_COLUMNS, {
+			path
+		});
+		if (row === undefined) throw new Error('the fixture must have an aircraft');
+
+		const rows = [
+			{ ...row, address: 'ae0001', database_flags: ['military', 'interesting'] },
+			{ ...row, address: 'a00002', database_flags: ['ladd'] },
+			{ ...row, address: 'a00003', database_flags: [] },
+			{ ...row, address: 'a00004', database_flags: null }
+		];
+
+		expect(militaryAddresses(rows)).toEqual(new Set(['ae0001']));
 	});
 
 	it('finds a record empty when it holds none of the values shown', async () => {

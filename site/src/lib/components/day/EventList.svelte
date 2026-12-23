@@ -10,11 +10,14 @@
 		DEFAULT_OPTIONS,
 		EVENT_ORDERS,
 		listItems,
+		MILITARY_FILTERS,
+		militaryCount,
 		THREAT_FILTERS,
 		threatCounts,
 		type EventOrder,
 		type ListItem,
 		type ListOptions,
+		type MilitaryFilter,
 		type ThreatFilter
 	} from '#lib/day/event-list.js';
 	import { encounterNote, eventSummary, type EventSummary } from '#lib/day/event-summary.js';
@@ -22,10 +25,13 @@
 
 	let {
 		events,
+		military,
 		options,
 		onchange
 	}: {
 		events: EventRow[];
+		/** The addresses adsb.lol's database flags as military. */
+		military: ReadonlySet<string>;
 		options: ListOptions;
 		onchange: (options: ListOptions) => void;
 	} = $props();
@@ -45,10 +51,14 @@
 		reported: 'Named',
 		none: 'None'
 	};
+	const MILITARY_LABELS: Record<MilitaryFilter, string> = {
+		show: 'Show',
+		hide: 'Hide'
+	};
 	// The advisory that ends almost every event is shown quieter than the ones that asked for action.
 	const ENDING_ADVISORY = 'Clear of Conflict';
 
-	const items = $derived(listItems(events, options));
+	const items = $derived(listItems(events, options, military));
 	const counts = $derived(threatCounts(events));
 	const shown = $derived(items.reduce((total, item) => total + summariesOf(item).length, 0));
 	// An advisory named in the page address still filters when this date never broadcast it.
@@ -87,8 +97,13 @@
 		'h-11 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none';
 	const toggleItem =
 		'h-11 flex-auto px-2.5 text-sm whitespace-nowrap data-[state=on]:bg-selected data-[state=on]:text-selected-foreground md:flex-none md:px-3';
-	const note =
+	const COVERAGE_NOTE =
 		'Every advisory event whose first position is in the contiguous US. Closest approach is computed only against a threat the aircraft named.';
+	const HIDDEN_NOTE =
+		'Events from aircraft that adsb.lol’s database flags as military are hidden, except in an encounter with an aircraft it does not flag.';
+	const note = $derived(
+		options.military === 'hide' ? `${COVERAGE_NOTE} ${HIDDEN_NOTE}` : COVERAGE_NOTE
+	);
 </script>
 
 {#snippet callsign(summary: EventSummary)}
@@ -247,6 +262,26 @@
 					>
 						{THREAT_LABELS[threat]}
 						<span class="opacity-75">{counts[threat]}</span>
+					</ToggleGroup.Item>
+				{/each}
+			</ToggleGroup.Root>
+		</div>
+		<div class="{fieldLabel} col-span-2">
+			<span id="military-filter-label">Military ({militaryCount(events, military)})</span>
+			<ToggleGroup.Root
+				type="single"
+				variant="outline"
+				aria-labelledby="military-filter-label"
+				class="w-full bg-card md:w-auto"
+				value={options.military}
+				onValueChange={(value: string) => {
+					const choice = MILITARY_FILTERS.find((each) => each === value);
+					if (choice !== undefined) onchange({ ...options, military: choice });
+				}}
+			>
+				{#each MILITARY_FILTERS as choice (choice)}
+					<ToggleGroup.Item value={choice} class={toggleItem}>
+						{MILITARY_LABELS[choice]}
 					</ToggleGroup.Item>
 				{/each}
 			</ToggleGroup.Root>
