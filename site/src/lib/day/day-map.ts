@@ -11,7 +11,7 @@ import type { EventRow } from '#lib/data/published-columns.js';
 import { utcClock } from '#lib/format.js';
 import { albers } from '#lib/map/albers.js';
 import { extentsOverlap, labelExtent } from '#lib/replay/chart-scale.js';
-import { allItems } from './event-list';
+import { allItems, eventsOf } from './event-list';
 import type { MarkKind } from './hour-band';
 import airports from './airports.json';
 import outline from './outline.json';
@@ -38,6 +38,8 @@ export interface MapMark {
 	y: number;
 	kind: MarkKind;
 	label: string;
+	/** The event marked, or both events of an encounter, earliest first. */
+	events: readonly EventRow[];
 }
 
 export interface PlacedMapLabel {
@@ -81,19 +83,34 @@ export const AIRPORT_MARKS: readonly AirportMark[] = airports.airports.map((airp
 	return { code: airport.code, name: airport.name, x, y };
 });
 
-/** Return the marks of EVENTS, earliest first. */
-export function mapMarks(events: readonly EventRow[]): MapMark[] {
-	return allItems(events).map((item) => {
+/** Return the marks of DAY_EVENTS, earliest first. */
+export function mapMarks(dayEvents: readonly EventRow[]): MapMark[] {
+	return allItems(dayEvents).map((item) => {
 		const first = item.kind === 'event' ? item.event : item.events[0];
+		const events = eventsOf(item);
 		const [x, y] = DAY_MAP.place(first.lon, first.lat);
 		const time = utcClock(first.start_utc).slice(0, 5);
 		if (item.kind === 'encounter') {
-			return { key: item.encounterKey, x, y, kind: 'encounter', label: `${time} · encounter` };
+			return {
+				key: item.encounterKey,
+				x,
+				y,
+				kind: 'encounter',
+				label: `${time} · encounter`,
+				events
+			};
 		}
 		if (first.threat_addresses.length > 0) {
-			return { key: first.event_key, x, y, kind: 'threat-named', label: time };
+			return { key: first.event_key, x, y, kind: 'threat-named', label: time, events };
 		}
-		return { key: first.event_key, x, y, kind: 'no-threat', label: `${time} · no threat named` };
+		return {
+			key: first.event_key,
+			x,
+			y,
+			kind: 'no-threat',
+			label: `${time} · no threat named`,
+			events
+		};
 	});
 }
 

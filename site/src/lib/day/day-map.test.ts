@@ -66,6 +66,10 @@ describe('mapMarks', () => {
 			['encounter', '01:58 · encounter'],
 			['no-threat', '20:19 · no threat named']
 		]);
+		expect(marks.map((mark) => mark.events.map((event) => event.address))).toEqual([
+			['a71aa5', 'a8c6e8'],
+			['a2c205']
+		]);
 		// Charlotte lies south of Delaware Bay.
 		const [charlotte, delaware] = marks;
 		expect(charlotte?.y).toBeGreaterThan(delaware?.y ?? 0);
@@ -73,7 +77,7 @@ describe('mapMarks', () => {
 });
 
 function mark(x: number, y: number, label = '12:00'): MapMark {
-	return { key: `${String(x)},${String(y)}`, x, y, kind: 'no-threat', label };
+	return { key: `${String(x)},${String(y)}`, x, y, kind: 'no-threat', label, events: [] };
 }
 
 describe('placeMapLabels', () => {

@@ -59,6 +59,24 @@ export function encounterNote([first, second]: readonly [EventRow, EventRow]): s
 		: 'one aircraft named the other as its threat';
 }
 
+/**
+ * Return the closest approach of the two aircraft of an encounter to each other. An event's own
+ * closest approach can be to another threat it named, so only one to the partner counts. When
+ * both events give one, the smaller slant distance is taken.
+ */
+export function encounterClosest([first, second]: readonly [EventRow, EventRow]): ClosestSummary {
+	const [nearest] = [
+		{ event: first, partner: second.address },
+		{ event: second, partner: first.address }
+	]
+		.filter(({ event, partner }) => event.cpa_threat_address === partner)
+		.map(({ event }) => event)
+		.sort((a, b) => (a.cpa_slant_ft ?? Infinity) - (b.cpa_slant_ft ?? Infinity));
+	return nearest === undefined
+		? { kind: 'not-computed', reason: 'not computed, the tracks do not support it' }
+		: closestOf(nearest);
+}
+
 function closestOf(event: EventRow): ClosestSummary {
 	if (event.cpa_horizontal_nm !== null && event.cpa_vertical_ft !== null) {
 		const horizontal = `${decimal(event.cpa_horizontal_nm, 2)} nm`;

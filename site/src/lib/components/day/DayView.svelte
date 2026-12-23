@@ -15,6 +15,7 @@
 
 	let { day, base }: { day: DayData; base: URL } = $props();
 
+	const military = $derived(militaryAddresses(day.status === 'ok' ? day.aircraft : []));
 	const latest = $derived(day.date === day.latest);
 
 	// The list's options are copied into the page address, so going back from a replay restores
@@ -65,7 +66,7 @@
 		day.status === 'no-data' ? 'lg:grid-rows-[1fr_auto]' : 'lg:grid-rows-[auto_1fr]'
 	]}
 >
-	<DayMap class="[grid-area:map]" events={day.status === 'ok' ? day.events : null} />
+	<DayMap class="[grid-area:map]" events={day.status === 'ok' ? day.events : null} {military} />
 	<div class="[grid-area:numbers]">
 		{#if day.status === 'no-data'}
 			<NoDataNotice entry={day.entry} />
@@ -81,12 +82,7 @@
 	</div>
 	{#if day.status === 'ok' && day.events.length > 0}
 		<div class="min-w-0 [grid-area:events]">
-			<EventList
-				events={day.events}
-				military={militaryAddresses(day.aircraft)}
-				{options}
-				onchange={setOptions}
-			/>
+			<EventList events={day.events} {military} {options} onchange={setOptions} />
 		</div>
 	{/if}
 </div>

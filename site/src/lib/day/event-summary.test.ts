@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readParquetRows } from '#lib/data/parquet-rows.js';
 import { EVENT_COLUMNS, type EventRow } from '#lib/data/published-columns.js';
 import { readFixture } from '#lib/testing/fixtures.js';
-import { encounterNote, eventSummary } from './event-summary';
+import { encounterClosest, encounterNote, eventSummary } from './event-summary';
 
 const EVENTS_PATH = 'ra/events/2026-11-29.parquet';
 const events = await readParquetRows((await readFixture(EVENTS_PATH)).buffer, EVENT_COLUMNS, {
@@ -77,5 +77,25 @@ describe('encounterNote', () => {
 		expect(encounterNote([JIA, { ...PDT, threat_addresses: [] }])).toBe(
 			'one aircraft named the other as its threat'
 		);
+	});
+});
+
+describe('encounterClosest', () => {
+	it('takes the smaller of the closest approaches the two events give each other', () => {
+		const nearer = { ...PDT, cpa_slant_ft: 1, cpa_horizontal_nm: 0.1, cpa_vertical_ft: 50 };
+
+		expect(encounterClosest([JIA, nearer])).toMatchObject({ horizontal: '0.10 nm' });
+	});
+
+	it('leaves out a closest approach to another aircraft', () => {
+		const other = { cpa_threat_address: 'a00001', cpa_slant_ft: 1, cpa_horizontal_nm: 0.1 };
+
+		expect(encounterClosest([{ ...JIA, ...other }, PDT])).toMatchObject({ horizontal: '0.52 nm' });
+		expect(
+			encounterClosest([
+				{ ...JIA, ...other },
+				{ ...PDT, ...other }
+			]).kind
+		).toBe('not-computed');
 	});
 });

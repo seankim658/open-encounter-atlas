@@ -4,6 +4,9 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Search from '@lucide/svelte/icons/search';
 	import Users from '@lucide/svelte/icons/users';
+	import AdvisorySequence from '#lib/components/day/AdvisorySequence.svelte';
+	import AircraftName from '#lib/components/day/AircraftName.svelte';
+	import ClosestApproach from '#lib/components/day/ClosestApproach.svelte';
 	import MilitaryTag from '#lib/components/day/MilitaryTag.svelte';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import {
@@ -57,9 +60,6 @@
 		show: 'Show',
 		hide: 'Hide'
 	};
-	// The advisory that ends almost every event is shown quieter than the ones that asked for action.
-	const ENDING_ADVISORY = 'Clear of Conflict';
-
 	const items = $derived(listItems(events, options, military));
 	const counts = $derived(threatCounts(events));
 	const shown = $derived(items.reduce((total, item) => total + summariesOf(item).length, 0));
@@ -88,12 +88,6 @@
 		return `Replay ${summary.event.callsign ?? summary.event.address} at ${summary.time}`;
 	}
 
-	/** Split an advisory into its parts, each but the last keeping its semicolon. */
-	function phrases(advisory: string): string[] {
-		const parts = advisory.split('; ');
-		return parts.map((part, index) => (index < parts.length - 1 ? `${part};` : part));
-	}
-
 	const fieldLabel = 'flex flex-col gap-1 text-xs text-muted-foreground';
 	const control =
 		'h-11 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none';
@@ -118,36 +112,6 @@
 	);
 </script>
 
-{#snippet callsign(summary: EventSummary)}
-	<span class="inline-flex items-center gap-1.5 whitespace-nowrap">
-		{#if summary.event.callsign === null}
-			<span class="font-normal text-muted-foreground">No callsign</span>
-		{:else}
-			<span class="font-semibold">{summary.event.callsign}</span>
-		{/if}
-		{#if military.has(summary.event.address)}
-			<MilitaryTag />
-		{/if}
-	</span>
-{/snippet}
-
-{#snippet advisories(summary: EventSummary)}
-	<span class="flex flex-wrap items-baseline gap-x-1.5 leading-relaxed">
-		{#each summary.event.advisories as advisory, index (index)}
-			{#if index > 0}
-				<span class="text-muted-foreground" aria-hidden="true">→</span>
-				<span class="sr-only">then</span>
-			{/if}
-			<!-- A long advisory breaks only between its parts, so no phrase is split across lines. -->
-			<span class={[advisory === ENDING_ADVISORY && 'text-muted-foreground']}>
-				{#each phrases(advisory) as phrase, phraseIndex (phraseIndex)}
-					{phraseIndex > 0 ? ' ' : ''}<span class="whitespace-nowrap">{phrase}</span>
-				{/each}
-			</span>
-		{/each}
-	</span>
-{/snippet}
-
 {#snippet threats(summary: EventSummary)}
 	{#if summary.threats.length === 0}
 		<span class="text-muted-foreground">None named</span>
@@ -170,27 +134,6 @@
 	{/if}
 {/snippet}
 
-{#snippet closest(summary: EventSummary)}
-	{#if summary.closest.kind === 'measured'}
-		<span class="flex flex-col">
-			<span class="font-mono text-[13px] whitespace-nowrap">{summary.closest.horizontal}</span>
-			<span class="font-mono text-xs whitespace-nowrap text-muted-foreground">
-				{summary.closest.vertical} vertical
-			</span>
-			{#if summary.closest.atDataEdge}
-				<span class="text-xs text-ink-soft">at the edge of the data, may have been closer</span>
-			{/if}
-		</span>
-	{:else}
-		<span class="flex flex-col">
-			<span class="text-muted-foreground">Not computed</span>
-			{#if summary.threats.length > 0}
-				<span class="text-xs text-ink-soft">the tracks do not support it</span>
-			{/if}
-		</span>
-	{/if}
-{/snippet}
-
 {#snippet encounterLabel(item: ListItem)}
 	{#if item.kind === 'encounter'}
 		<span class="inline-flex items-center gap-1.5 text-xs text-ink-soft">
@@ -208,12 +151,15 @@
 	>
 		<span class="flex flex-wrap items-baseline gap-x-2.5">
 			<span class="font-mono text-[13px] text-ink-soft">{summary.time}</span>
-			{@render callsign(summary)}
+			<AircraftName
+				callsign={summary.event.callsign}
+				military={military.has(summary.event.address)}
+			/>
 			<span class="font-mono text-xs text-muted-foreground">
 				{summary.event.aircraft_type ?? summary.event.address}
 			</span>
 		</span>
-		<span class="text-sm">{@render advisories(summary)}</span>
+		<span class="text-sm"><AdvisorySequence advisories={summary.event.advisories} /></span>
 		<span class="grid grid-cols-2 gap-2 text-[13px]">
 			<span class="flex flex-col gap-0.5">
 				<span class="text-xs text-muted-foreground">Threat</span>
@@ -221,7 +167,7 @@
 			</span>
 			<span class="flex flex-col gap-0.5">
 				<span class="text-xs text-muted-foreground">Closest approach</span>
-				{@render closest(summary)}
+				<ClosestApproach closest={summary.closest} threatNamed={summary.threats.length > 0} />
 			</span>
 		</span>
 		<ChevronRight
@@ -396,7 +342,10 @@
 								<td class="py-3 pr-4 pl-4 font-mono text-sm">{summary.time}</td>
 								<td class="py-3 pr-4">
 									<div class="flex flex-col">
-										{@render callsign(summary)}
+										<AircraftName
+											callsign={summary.event.callsign}
+											military={military.has(summary.event.address)}
+										/>
 										<span class="font-mono text-xs text-muted-foreground">
 											{summary.event.address}{summary.event.aircraft_type === null
 												? ''
@@ -404,9 +353,16 @@
 										</span>
 									</div>
 								</td>
-								<td class="py-3 pr-4">{@render advisories(summary)}</td>
+								<td class="py-3 pr-4">
+									<AdvisorySequence advisories={summary.event.advisories} />
+								</td>
 								<td class="py-3 pr-4">{@render threats(summary)}</td>
-								<td class="py-3 pr-4">{@render closest(summary)}</td>
+								<td class="py-3 pr-4">
+									<ClosestApproach
+										closest={summary.closest}
+										threatNamed={summary.threats.length > 0}
+									/>
+								</td>
 								<td class="py-3 pr-4">
 									<div class="flex flex-col">
 										<span class="font-mono text-[13px]">
